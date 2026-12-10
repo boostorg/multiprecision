@@ -91,6 +91,92 @@ struct is_cpp_bin_float_explicitly_constructible_from_type<Float, bit_count, tru
        ;
 };
 
+// Compute the decimal exponent of 2^Power (the reciprocal of the minimum),
+// or of (1 - 2^-Digits) * 2^Power (the maximum). Directed bounds avoid
+// rounding to the wrong side of a power of ten, even for wide exponents.
+template <class Exponent, Exponent Power, unsigned Digits, unsigned Words = 2>
+struct cpp_bin_float_decimal_exponent
+{
+   static constexpr Exponent bound(bool round_up)
+   {
+      // The top word is the integer part of a significand in [1, 10).
+      // Base 2^16 leaves room for the product of two words and carries.
+      constexpr std::uint32_t base = UINT32_C(1) << 16;
+      std::uint32_t value[Words + 1] = {};
+      value[Words] = 1;
+      Exponent decimal_exponent = 0;
+      Exponent bit = 1;
+      while (bit <= Power / 2)
+         bit *= 2;
+      for (; bit != 0; bit /= 2)
+      {
+         // Square the prefix power and multiply by 2 for the next set bit.
+         // Keep only the leading words after normalizing in base ten.
+         std::uint64_t product[2 * Words + 2] = {};
+         const unsigned factor = (Power & bit) ? 2u : 1u;
+         for (unsigned i = 0; i <= Words; ++i)
+         {
+            std::uint64_t carry = 0;
+            for (unsigned j = 0; j <= Words; ++j)
+            {
+               const std::uint64_t limb = product[i + j] + carry + std::uint64_t(value[i]) * value[j] * factor;
+               product[i + j] = limb % base;
+               carry = limb / base;
+            }
+            product[i + Words + 1] = carry;
+         }
+         unsigned divisor = 1;
+         decimal_exponent *= 2;
+         while (product[2 * Words] >= 10 * divisor)
+         {
+            divisor *= 10;
+            ++decimal_exponent;
+         }
+         std::uint64_t remainder = 0;
+         for (unsigned i = Words + 1; i-- > 0;)
+         {
+            const std::uint64_t limb = remainder * base + product[i + Words];
+            value[i] = static_cast<std::uint32_t>(limb / divisor);
+            remainder = limb % divisor;
+         }
+         if (round_up)
+         {
+            for (unsigned i = 0; ++value[i] == base; ++i)
+               value[i] = 0;
+            if (value[Words] == 10)
+            {
+               value[Words] = 1;
+               ++decimal_exponent;
+            }
+         }
+      }
+
+      if (Digits && value[Words] == 1)
+      {
+         // Multiplying the significand by 1 - 2^-Digits crosses a decade
+         // below 1 + 1/(2^Digits - 1). The fraction has a set bit every
+         // Digits places in binary, so compare it directly with our words.
+         unsigned until_set = Digits;
+         for (unsigned n = 16 * Words; n-- > 0;)
+         {
+            const bool cutoff = --until_set == 0;
+            const bool actual = (value[n / 16] & (1u << (n % 16))) != 0;
+            if (actual != cutoff)
+               return static_cast<Exponent>(decimal_exponent - (actual ? 0 : 1));
+            if (cutoff)
+               until_set = Digits;
+         }
+         return static_cast<Exponent>(decimal_exponent - 1);
+      }
+      return decimal_exponent;
+   }
+
+   static constexpr Exponent lower = bound(false);
+   using result = typename std::conditional<(lower == bound(true)), std::integral_constant<Exponent, lower>,
+       cpp_bin_float_decimal_exponent<Exponent, Power, Digits, 2 * Words> >::type;
+   static constexpr Exponent value = result::value;
+};
+
 } // namespace detail
 
 template <unsigned Digits, digit_base_type DigitBase, class Allocator, class Exponent, Exponent MinExponent, Exponent MaxExponent>
@@ -2266,9 +2352,9 @@ class numeric_limits<boost::multiprecision::number<boost::multiprecision::cpp_bi
       return value;
    }
    static constexpr typename boost::multiprecision::cpp_bin_float<Digits, DigitBase, Allocator, Exponent, MinE, MaxE>::exponent_type min_exponent      = boost::multiprecision::cpp_bin_float<Digits, DigitBase, Allocator, Exponent, MinE, MaxE>::min_exponent;
-   static constexpr typename boost::multiprecision::cpp_bin_float<Digits, DigitBase, Allocator, Exponent, MinE, MaxE>::exponent_type min_exponent10    = (min_exponent / 1000) * 301L;
+   static constexpr typename boost::multiprecision::cpp_bin_float<Digits, DigitBase, Allocator, Exponent, MinE, MaxE>::exponent_type min_exponent10    = -boost::multiprecision::backends::detail::cpp_bin_float_decimal_exponent<Exponent, -min_exponent, 0>::value;
    static constexpr typename boost::multiprecision::cpp_bin_float<Digits, DigitBase, Allocator, Exponent, MinE, MaxE>::exponent_type max_exponent      = boost::multiprecision::cpp_bin_float<Digits, DigitBase, Allocator, Exponent, MinE, MaxE>::max_exponent;
-   static constexpr typename boost::multiprecision::cpp_bin_float<Digits, DigitBase, Allocator, Exponent, MinE, MaxE>::exponent_type max_exponent10    = (max_exponent / 1000) * 301L;
+   static constexpr typename boost::multiprecision::cpp_bin_float<Digits, DigitBase, Allocator, Exponent, MinE, MaxE>::exponent_type max_exponent10    = boost::multiprecision::backends::detail::cpp_bin_float_decimal_exponent<Exponent, max_exponent + 1, digits>::value;
    static constexpr bool                                                                                                             has_infinity      = true;
    static constexpr bool                                                                                                             has_quiet_NaN     = true;
    static constexpr bool                                                                                                             has_signaling_NaN = false;

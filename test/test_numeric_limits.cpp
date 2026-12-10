@@ -350,6 +350,28 @@ int main()
    test<boost::multiprecision::float128>();
 #endif
 #ifdef TEST_CPP_BIN_FLOAT
+   using namespace boost::multiprecision;
+   BOOST_CHECK_EQUAL(std::numeric_limits<cpp_bin_float_single>::min_exponent10, -37);
+   BOOST_CHECK_EQUAL(std::numeric_limits<cpp_bin_float_single>::max_exponent10, 38);
+   BOOST_CHECK_EQUAL(std::numeric_limits<cpp_bin_float_double>::min_exponent10, -307);
+   BOOST_CHECK_EQUAL(std::numeric_limits<cpp_bin_float_double>::max_exponent10, 308);
+
+   // With these exponent limits the smallest normal is 1/256.
+   // The largest finite values are 992 and 1008, on opposite sides of 10^3.
+   using five_bits = number<cpp_bin_float<5, digit_base_2, void, int, -8, 9> >;
+   using six_bits = number<cpp_bin_float<6, digit_base_2, void, int, -8, 9> >;
+   BOOST_CHECK_EQUAL(std::numeric_limits<five_bits>::min_exponent10, -2);
+   BOOST_CHECK_EQUAL(std::numeric_limits<five_bits>::max_exponent10, 2);
+   BOOST_CHECK_EQUAL(std::numeric_limits<six_bits>::max_exponent10, 3);
+
+   // This power of two falls just below 10^44240665.
+   using near_power_of_ten = number<cpp_bin_float<53, digit_base_2, void, std::int32_t, -146964308, 146964307> >;
+   BOOST_CHECK_EQUAL(std::numeric_limits<near_power_of_ten>::min_exponent10, -44240664);
+   BOOST_CHECK_EQUAL(std::numeric_limits<near_power_of_ten>::max_exponent10, 44240664);
+
+   using wide_exponent = number<cpp_bin_float<64, digit_base_2, void, std::int64_t> >;
+   BOOST_CHECK_EQUAL(std::numeric_limits<wide_exponent>::min_exponent10, -INT64_C(2776511644261678527));
+   BOOST_CHECK_EQUAL(std::numeric_limits<wide_exponent>::max_exponent10, INT64_C(2776511644261678527));
 #endif
 #ifdef TEST_CPP_DOUBLE_FLOAT
    test<boost::multiprecision::cpp_double_float>();
