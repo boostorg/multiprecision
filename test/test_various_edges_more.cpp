@@ -1044,8 +1044,7 @@ auto main() -> int
     std::cout << "Testing type: " << typeid(bin_float_type).name() << std::endl;
 
     static_cast<void>(local::test_edges<bin_float_type>());
-    // TBD: This seemingly trivial test fails for cpp_bin_float.
-    //static_cast<void>(local::test_edges_ovf_und<bin_float_type>());
+    static_cast<void>(local::test_edges_ovf_und<bin_float_type>());
     static_cast<void>(local::test_edges_trig<bin_float_type>());
     local::test_frexp_edge<bin_float_type>();
   }
