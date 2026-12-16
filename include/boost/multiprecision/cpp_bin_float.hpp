@@ -102,8 +102,8 @@ struct cpp_bin_float_decimal_exponent
       // The top word is the integer part of a significand in [1, 10).
       // Base 2^16 leaves room for the product of two words and carries.
       constexpr std::uint32_t base = UINT32_C(1) << 16;
-      std::uint32_t value[Words + 1] = {};
-      value[Words] = 1;
+      std::uint32_t bound_value[Words + 1] = {};
+      bound_value[Words] = 1;
       Exponent decimal_exponent = 0;
       Exponent bit = 1;
       while (bit <= Power / 2)
@@ -119,7 +119,7 @@ struct cpp_bin_float_decimal_exponent
             std::uint64_t carry = 0;
             for (unsigned j = 0; j <= Words; ++j)
             {
-               const std::uint64_t limb = product[i + j] + carry + std::uint64_t(value[i]) * value[j] * factor;
+               const std::uint64_t limb = product[i + j] + carry + std::uint64_t(bound_value[i]) * bound_value[j] * factor;
                product[i + j] = limb % base;
                carry = limb / base;
             }
@@ -136,22 +136,22 @@ struct cpp_bin_float_decimal_exponent
          for (unsigned i = Words + 1; i-- > 0;)
          {
             const std::uint64_t limb = remainder * base + product[i + Words];
-            value[i] = static_cast<std::uint32_t>(limb / divisor);
+            bound_value[i] = static_cast<std::uint32_t>(limb / divisor);
             remainder = limb % divisor;
          }
          if (round_up)
          {
-            for (unsigned i = 0; ++value[i] == base; ++i)
-               value[i] = 0;
-            if (value[Words] == 10)
+            for (unsigned i = 0; ++bound_value[i] == base; ++i)
+               bound_value[i] = 0;
+            if (bound_value[Words] == 10)
             {
-               value[Words] = 1;
+               bound_value[Words] = 1;
                ++decimal_exponent;
             }
          }
       }
 
-      if (Digits && value[Words] == 1)
+      if (Digits && bound_value[Words] == 1)
       {
          // Multiplying the significand by 1 - 2^-Digits crosses a decade
          // below 1 + 1/(2^Digits - 1). The fraction has a set bit every
@@ -160,7 +160,7 @@ struct cpp_bin_float_decimal_exponent
          for (unsigned n = 16 * Words; n-- > 0;)
          {
             const bool cutoff = --until_set == 0;
-            const bool actual = (value[n / 16] & (1u << (n % 16))) != 0;
+            const bool actual = (bound_value[n / 16] & (1u << (n % 16))) != 0;
             if (actual != cutoff)
                return static_cast<Exponent>(decimal_exponent - (actual ? 0 : 1));
             if (cutoff)
