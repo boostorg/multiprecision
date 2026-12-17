@@ -151,22 +151,25 @@ struct cpp_bin_float_decimal_exponent
          }
       }
 
-      if (Digits && bound_value[Words] == 1)
+      BOOST_IF_CONSTEXPR (Digits != 0U)
       {
-         // Multiplying the significand by 1 - 2^-Digits crosses a decade
-         // below 1 + 1/(2^Digits - 1). The fraction has a set bit every
-         // Digits places in binary, so compare it directly with our words.
-         unsigned until_set = Digits;
-         for (unsigned n = 16 * Words; n-- > 0;)
+         if (bound_value[Words] == 1)
          {
-            const bool cutoff = --until_set == 0;
-            const bool actual = (bound_value[n / 16] & (1u << (n % 16))) != 0;
-            if (actual != cutoff)
-               return static_cast<Exponent>(decimal_exponent - (actual ? 0 : 1));
-            if (cutoff)
-               until_set = Digits;
+            // Multiplying the significand by 1 - 2^-Digits crosses a decade
+            // below 1 + 1/(2^Digits - 1). The fraction has a set bit every
+            // Digits places in binary, so compare it directly with our words.
+            unsigned until_set = Digits;
+            for (unsigned n = 16 * Words; n-- > 0;)
+            {
+               const bool cutoff = --until_set == 0;
+               const bool actual = (bound_value[n / 16] & (1u << (n % 16))) != 0;
+               if (actual != cutoff)
+                  return static_cast<Exponent>(decimal_exponent - (actual ? 0 : 1));
+               if (cutoff)
+                  until_set = Digits;
+            }
+            return static_cast<Exponent>(decimal_exponent - 1);
          }
-         return static_cast<Exponent>(decimal_exponent - 1);
       }
       return decimal_exponent;
    }
