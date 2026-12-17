@@ -167,6 +167,13 @@ void test()
    //
    BOOST_CHECK_THROW(test_type("12A"), std::runtime_error);
    BOOST_CHECK_THROW(test_type("0658"), std::runtime_error);
+   if (std::numeric_limits<test_type>::is_bounded)
+   {
+      // A value one past the maximum is rejected:
+      const cpp_int too_big = cpp_int((std::numeric_limits<test_type>::max)()) + 1;
+      BOOST_CHECK_THROW(test_type(too_big.str()), std::overflow_error);
+      BOOST_CHECK_THROW(test_type(too_big.str(0, std::ios_base::hex | std::ios_base::showbase)), std::overflow_error);
+   }
 
    if (std::numeric_limits<test_type>::is_signed)
    {

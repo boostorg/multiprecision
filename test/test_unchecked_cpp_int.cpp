@@ -79,9 +79,57 @@ void test()
    }
 }
 
+template <class Number>
+void test_string_construction()
+{
+   using namespace boost::multiprecision;
+   //
+   // A string holding a value that is too large is reduced modulo 2^digits,
+   // just like construction from a wider integer:
+   //
+   const cpp_int big = (cpp_int(1) << std::numeric_limits<Number>::digits) + 12345;
+   Number a(big.str());
+   BOOST_CHECK_EQUAL(a, 12345);
+   BOOST_CHECK_EQUAL(a, static_cast<Number>(big));
+   BOOST_CHECK_EQUAL(a.str(), "12345");
+   a = Number(big.str(0, std::ios_base::hex | std::ios_base::showbase));
+   BOOST_CHECK_EQUAL(a, 12345);
+   a = Number((cpp_int(1) << std::numeric_limits<Number>::digits).str());
+   BOOST_CHECK_EQUAL(a, 0);
+   BOOST_CHECK_EQUAL(a.str(), "0");
+   if (std::numeric_limits<Number>::is_signed)
+   {
+      a = Number(("-" + big.str()).c_str());
+      BOOST_CHECK_EQUAL(a, -12345);
+      a = Number(("-" + (cpp_int(1) << std::numeric_limits<Number>::digits).str()).c_str());
+      BOOST_CHECK_EQUAL(a, 0);
+      BOOST_CHECK(!(a < 0));
+   }
+   else
+   {
+      //
+      // Negating an unsigned value wraps around too:
+      //
+      BOOST_CHECK_EQUAL(Number("-1"), Number(0) - 1);
+      a = Number(("-" + big.str()).c_str());
+      BOOST_CHECK_EQUAL(a, Number(0) - 12345);
+      a = Number(("-" + (cpp_int(1) << std::numeric_limits<Number>::digits).str()).c_str());
+      BOOST_CHECK_EQUAL(a, 0);
+   }
+}
+
 int main()
 {
    using namespace boost::multiprecision;
+
+   test_string_construction<int512_t>();
+   test_string_construction<uint512_t>();
+   test_string_construction<number<cpp_int_backend<528, 528, signed_magnitude, unchecked, void> > >();
+   test_string_construction<number<cpp_int_backend<528, 528, unsigned_magnitude, unchecked, void> > >();
+   test_string_construction<number<cpp_int_backend<48, 48, signed_magnitude, unchecked, void> > >();
+   test_string_construction<number<cpp_int_backend<48, 48, unsigned_magnitude, unchecked, void> > >();
+   test_string_construction<number<cpp_int_backend<70, 70, signed_magnitude, unchecked, void> > >();
+   test_string_construction<number<cpp_int_backend<70, 70, unsigned_magnitude, unchecked, void> > >();
 
    test<int512_t>();
    test<uint512_t>();
