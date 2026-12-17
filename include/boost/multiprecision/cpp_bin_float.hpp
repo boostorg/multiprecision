@@ -684,8 +684,7 @@ class cpp_bin_float
 
    void negate()
    {
-      if (m_exponent != exponent_nan)
-         m_sign = !m_sign;
+      m_sign = !m_sign;
    }
 
    int compare(const cpp_bin_float& o) const noexcept
