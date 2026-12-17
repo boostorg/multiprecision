@@ -1308,9 +1308,9 @@ eval_convert_to(R* result, const cpp_int_backend<MinBits1, MaxBits1, SignType1, 
          if (val.isneg())
          {
             check_is_negative(std::integral_constant < bool, (boost::multiprecision::detail::is_signed<R>::value && boost::multiprecision::detail::is_integral<R>::value) || (number_category<R>::value == number_kind_floating_point) > ());
-            if (static_cast<common_type>(*val.limbs()) > -static_cast<common_type>((std::numeric_limits<R>::min)()))
+            if (static_cast<common_type>(*val.limbs()) > -static_cast<common_type>((std::numeric_limits<R>::lowest)()))
                conversion_overflow(typename cpp_int_backend<MinBits1, MaxBits1, SignType1, Checked1, Allocator1>::checked_type());
-            *result = (std::numeric_limits<R>::min)();
+            *result = boost::multiprecision::detail::is_integral<R>::value ? (std::numeric_limits<R>::min)() : static_cast<R>(-static_cast<R>(*val.limbs()));
          }
          else
          {
