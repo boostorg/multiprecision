@@ -296,16 +296,16 @@ class cpp_bin_float
          m_exponent = exponent_nan;
       else if (o.exponent() == cpp_bin_float<Digits, DigitBase, A, E, MinE, MaxE>::exponent_infinity)
          m_exponent = exponent_infinity;
-      else if (o.exponent() > cpp_bin_float<Digits, DigitBase, Allocator, Exponent, MinE, MaxE>::max_exponent)
+      else if (o.exponent() > max_exponent)
       {
          // Overflow:
-         exponent() = cpp_bin_float<Digits, DigitBase, Allocator, Exponent, MinE, MaxE>::exponent_infinity;
+         exponent() = exponent_infinity;
          bits() = static_cast<limb_type>(0u);
       }
-      else if (o.exponent() < cpp_bin_float<Digits, DigitBase, Allocator, Exponent, MinE, MaxE>::min_exponent)
+      else if (o.exponent() < min_exponent)
       {
          // Underflow:
-         exponent() = cpp_bin_float<Digits, DigitBase, Allocator, Exponent, MinE, MaxE>::exponent_zero;
+         exponent() = exponent_zero;
          bits() = static_cast<limb_type>(0u);
       }
       else
@@ -324,16 +324,16 @@ class cpp_bin_float
          m_exponent = exponent_nan;
       else if (o.exponent() == cpp_bin_float<Digits, DigitBase, A, E, MinE, MaxE>::exponent_infinity)
          m_exponent = exponent_infinity;
-      else if (o.exponent() > cpp_bin_float<Digits, DigitBase, Allocator, Exponent, MinE, MaxE>::max_exponent)
+      else if (o.exponent() > max_exponent)
       {
          // Overflow:
-         exponent() = cpp_bin_float<Digits, DigitBase, Allocator, Exponent, MinE, MaxE>::exponent_infinity;
+         exponent() = exponent_infinity;
          bits() = static_cast<limb_type>(0u);
       }
-      else if (o.exponent() < cpp_bin_float<Digits, DigitBase, Allocator, Exponent, MinE, MaxE>::min_exponent)
+      else if (o.exponent() < min_exponent)
       {
          // Underflow:
-         exponent() = cpp_bin_float<Digits, DigitBase, Allocator, Exponent, MinE, MaxE>::exponent_zero;
+         exponent() = exponent_zero;
          bits() = static_cast<limb_type>(0u);
       }
       else
@@ -363,7 +363,8 @@ class cpp_bin_float
          break;
       default:
          typename cpp_bin_float<D, B, A, E, MinE, MaxE>::rep_type b(f.bits());
-         this->exponent() = f.exponent() + (E)bit_count - (E)cpp_bin_float<D, B, A, E, MinE, MaxE>::bit_count;
+         using common_exponent = typename std::common_type<E, Exponent>::type;
+         this->exponent() = static_cast<Exponent>(f.exponent() + static_cast<common_exponent>(bit_count) - static_cast<common_exponent>(cpp_bin_float<D, B, A, E, MinE, MaxE>::bit_count));
          this->sign()     = f.sign();
          copy_and_round(*this, b);
       }
@@ -1256,6 +1257,63 @@ template <unsigned Digits, digit_base_type DigitBase, class Allocator, class Exp
 inline typename std::enable_if<boost::multiprecision::detail::is_signed<S>::value && boost::multiprecision::detail::is_integral<S>::value>::type eval_multiply(cpp_bin_float<Digits, DigitBase, Allocator, Exponent, MinE, MaxE>& res, const S& b)
 {
    eval_multiply(res, res, b);
+}
+
+//
+// Fused multiply-add: a * b + c with a single rounding, where p is the number of bits in the significand.
+// The product is exact in 2p bits, and adding c to it is exact in 3p + 4 bits unless one of the two lies wholly
+// below the last bit of the other.  That one then only decides on which side of a rounding boundary the sum lies,
+// so we first move it up to just below the spacing of those boundaries.
+//
+template <unsigned Digits, digit_base_type DigitBase, class Allocator, class Exponent, Exponent MinE, Exponent MaxE>
+inline void eval_multiply_add(cpp_bin_float<Digits, DigitBase, Allocator, Exponent, MinE, MaxE>& res, const cpp_bin_float<Digits, DigitBase, Allocator, Exponent, MinE, MaxE>& a, const cpp_bin_float<Digits, DigitBase, Allocator, Exponent, MinE, MaxE>& b, const cpp_bin_float<Digits, DigitBase, Allocator, Exponent, MinE, MaxE>& c)
+{
+   using default_ops::eval_add;
+   using default_ops::eval_multiply;
+   // The exponent of the product does not fit in Exponent:
+   using exponent_type = typename std::conditional<(sizeof(Exponent) > sizeof(std::int64_t)), Exponent, std::int64_t>::type;
+   constexpr exponent_type p = static_cast<exponent_type>(cpp_bin_float<Digits, DigitBase, Allocator, Exponent, MinE, MaxE>::bit_count);
+   static_assert(p >= 2, "fma requires at least 2 bits of precision");
+   cpp_bin_float<static_cast<unsigned>(3 * p + 4), digit_base_2, Allocator, exponent_type, 0, 0> x, y, z;
+   cpp_bin_float<Digits, DigitBase, Allocator, exponent_type, 0, 0>                             rounded;
+
+   x = a;
+   y = b;
+   z = c;
+   eval_multiply(x, y); // Exact, with a last bit of at least 2^(x.exponent() - 2p + 1).
+   if ((eval_fpclassify(x) == FP_NORMAL) && (eval_fpclassify(z) == FP_NORMAL))
+   {
+      if (z.exponent() < x.exponent() - 2 * p)
+         z.exponent() = x.exponent() - 2 * p;
+      else if (x.exponent() < z.exponent() - p - 2)
+         x.exponent() = z.exponent() - p - 2;
+   }
+   eval_add(x, z); // Exact.
+   rounded = x;    // The only rounding.
+   res     = rounded;
+}
+
+// a * b - c, t += a * b and t -= a * b:
+template <unsigned Digits, digit_base_type DigitBase, class Allocator, class Exponent, Exponent MinE, Exponent MaxE>
+inline void eval_multiply_subtract(cpp_bin_float<Digits, DigitBase, Allocator, Exponent, MinE, MaxE>& res, const cpp_bin_float<Digits, DigitBase, Allocator, Exponent, MinE, MaxE>& a, const cpp_bin_float<Digits, DigitBase, Allocator, Exponent, MinE, MaxE>& b, const cpp_bin_float<Digits, DigitBase, Allocator, Exponent, MinE, MaxE>& c)
+{
+   cpp_bin_float<Digits, DigitBase, Allocator, Exponent, MinE, MaxE> minus_c(c);
+   minus_c.negate();
+   eval_multiply_add(res, a, b, minus_c);
+}
+
+template <unsigned Digits, digit_base_type DigitBase, class Allocator, class Exponent, Exponent MinE, Exponent MaxE>
+inline void eval_multiply_add(cpp_bin_float<Digits, DigitBase, Allocator, Exponent, MinE, MaxE>& t, const cpp_bin_float<Digits, DigitBase, Allocator, Exponent, MinE, MaxE>& a, const cpp_bin_float<Digits, DigitBase, Allocator, Exponent, MinE, MaxE>& b)
+{
+   eval_multiply_add(t, a, b, t);
+}
+
+template <unsigned Digits, digit_base_type DigitBase, class Allocator, class Exponent, Exponent MinE, Exponent MaxE>
+inline void eval_multiply_subtract(cpp_bin_float<Digits, DigitBase, Allocator, Exponent, MinE, MaxE>& t, const cpp_bin_float<Digits, DigitBase, Allocator, Exponent, MinE, MaxE>& a, const cpp_bin_float<Digits, DigitBase, Allocator, Exponent, MinE, MaxE>& b)
+{
+   cpp_bin_float<Digits, DigitBase, Allocator, Exponent, MinE, MaxE> minus_a(a);
+   minus_a.negate();
+   eval_multiply_add(t, minus_a, b, t);
 }
 
 template <unsigned Digits, digit_base_type DigitBase, class Allocator, class Exponent, Exponent MinE, Exponent MaxE,
