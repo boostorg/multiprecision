@@ -65,11 +65,24 @@ void test()
    while (i)
    {
       Float f2(i);
-      BOOST_CHECK_NE(f2, std::numeric_limits<Float>::infinity());
-      bool big = boost::multiprecision::msb(i) >= std::numeric_limits<Float>::digits;
+      const auto exponent = boost::multiprecision::msb(i);
+      const bool big = exponent >= std::numeric_limits<Float>::digits;
       if (big)
       {
-         BOOST_CHECK_LE(static_cast<std::int64_t>(f2), i);
+         // Round to the nearest representable integer, breaking ties to even.
+         const std::int64_t step = std::int64_t(1) << (exponent + 1 - std::numeric_limits<Float>::digits);
+         const std::int64_t rem  = i % step;
+         std::int64_t       q    = i / step;
+         if (rem > step / 2 || (rem == step / 2 && (q & 1)))
+            ++q;
+         if (q * step > static_cast<std::int64_t>((std::numeric_limits<Float>::max)()))
+         {
+            BOOST_CHECK_EQUAL(f2, std::numeric_limits<Float>::infinity());
+         }
+         else
+         {
+            BOOST_CHECK_EQUAL(static_cast<std::int64_t>(f2), q * step);
+         }
       }
       else
       {

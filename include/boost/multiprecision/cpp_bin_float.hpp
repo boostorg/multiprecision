@@ -651,7 +651,6 @@ class cpp_bin_float
          using ui_type = typename boost::multiprecision::detail::make_unsigned<I>::type                                      ;
          ui_type                                                                            fi = static_cast<ui_type>(boost::multiprecision::detail::unsigned_abs(i));
          using ar_type = typename boost::multiprecision::detail::canonical<ui_type, rep_type>::type;
-         m_data         = static_cast<ar_type>(fi);
          std::size_t shift = msb(fi);
          if (shift > max_exponent)
          {
@@ -660,12 +659,17 @@ class cpp_bin_float
          }
          else if (shift >= bit_count)
          {
-            m_exponent = static_cast<Exponent>(shift);
-            m_data     = static_cast<ar_type>(fi >> (shift + 1 - bit_count));
+            // Keep all input bits until we round, including the bits below a tie.
+            using int_type = cpp_int_backend<sizeof(ui_type) * CHAR_BIT, sizeof(ui_type) * CHAR_BIT, unsigned_magnitude, unchecked, void>;
+            int_type value;
+            value      = static_cast<typename boost::multiprecision::detail::canonical<ui_type, int_type>::type>(fi);
+            m_exponent = static_cast<Exponent>(bit_count - 1);
+            copy_and_round(*this, value);
          }
          else
          {
             m_exponent = static_cast<Exponent>(shift);
+            m_data     = static_cast<ar_type>(fi);
             eval_left_shift(m_data, bit_count - shift - 1);
          }
          BOOST_MP_ASSERT((m_exponent == exponent_infinity) || eval_bit_test(m_data, bit_count - 1));
@@ -857,6 +861,34 @@ inline void copy_and_round(cpp_bin_float<Digits, DigitBase, Allocator, Exponent,
       res.exponent() = cpp_bin_float<Digits, DigitBase, Allocator, Exponent, MinE, MaxE>::exponent_zero;
       res.bits()     = static_cast<limb_type>(0u);
    }
+}
+
+// Round the entire integer once. Accumulating one limb at a time can lose
+// the low bits that distinguish an exact tie from a value just above it.
+template <unsigned Digits, digit_base_type DigitBase, class Allocator, class Exponent, Exponent MinE, Exponent MaxE,
+          std::size_t MinBits, std::size_t MaxBits, cpp_integer_type SignType, cpp_int_check_type Checked, class IntAllocator>
+inline void generic_interconvert(cpp_bin_float<Digits, DigitBase, Allocator, Exponent, MinE, MaxE>& to,
+                                 const cpp_int_backend<MinBits, MaxBits, SignType, Checked, IntAllocator>& from,
+                                 const std::integral_constant<int, number_kind_floating_point>&,
+                                 const std::integral_constant<int, number_kind_integer>&)
+{
+   using default_ops::eval_get_sign;
+   using default_ops::eval_msb;
+   using float_type = cpp_bin_float<Digits, DigitBase, Allocator, Exponent, MinE, MaxE>;
+   // Assignment makes an independent copy even when from aliases external limbs.
+   cpp_int_backend<MinBits, MaxBits, SignType, Checked, IntAllocator> value;
+   value = from;
+   to.sign() = value.sign();
+   if (to.sign())
+      value.negate();
+   if (eval_get_sign(value) && eval_msb(value) > float_type::max_exponent)
+   {
+      to.exponent() = float_type::exponent_infinity;
+      to.bits()     = static_cast<limb_type>(0);
+      return;
+   }
+   to.exponent() = static_cast<Exponent>(float_type::bit_count - 1);
+   copy_and_round(to, value);
 }
 
 template <unsigned Digits, digit_base_type DigitBase, class Allocator, class Exponent, Exponent MinE, Exponent MaxE, class BinFloat2, class BinFloat3>
