@@ -706,6 +706,7 @@ test-suite conversions :
               ]
 
       [ run test_cpp_bin_float_conv.cpp ]
+      [ run test_cpp_bin_float_from_integer.cpp ]
 
       [ run test_cpp_bin_float_io.cpp no_eh_support /boost/system//boost_system /boost/chrono//boost_chrono
               : # command line
