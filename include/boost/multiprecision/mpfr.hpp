@@ -1982,7 +1982,14 @@ template <unsigned Digits10, mpfr_allocation_type AllocateType>
 inline std::size_t hash_value(const mpfr_float_backend<Digits10, AllocateType>& val)
 {
    std::size_t result = 0;
-   std::size_t len    = val.data()[0]._mpfr_prec / mp_bits_per_limb;
+   if (!mpfr_regular_p(val.data()))
+   {
+      // Both signed zeros compare equal. Only infinities need their sign here.
+      const int category = eval_fpclassify(val);
+      boost::multiprecision::detail::hash_combine(result, category, category == FP_INFINITE && mpfr_signbit(val.data()));
+      return result;
+   }
+   std::size_t len = val.data()[0]._mpfr_prec / mp_bits_per_limb;
    if (val.data()[0]._mpfr_prec % mp_bits_per_limb)
       ++len;
    for (std::size_t i = 0; i < len; ++i)

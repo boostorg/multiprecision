@@ -23,6 +23,9 @@
 #endif
 #ifdef TEST_MPFR
 #include <boost/multiprecision/mpfr.hpp>
+#include <limits>
+#include <unordered_map>
+#include <utility>
 #endif
 #ifdef TEST_MPFI
 #include <boost/multiprecision/mpfi.hpp>
@@ -54,6 +57,44 @@ void test()
    BOOST_CHECK_EQUAL(t3, t2);
 }
 
+#ifdef TEST_MPFR
+template <class T>
+void test_mpfr_special_values()
+{
+   // Start finite, then hash the same zero before and after negating it.
+   T zero(1);
+   zero = 0;
+   const std::size_t zero_hash = boost::hash<T>()(zero);
+   zero = -zero;
+   BOOST_CHECK((boost::multiprecision::signbit)(zero));
+   BOOST_CHECK(zero_hash == std::hash<T>()(zero));
+
+   T key(3);
+   key = 0;
+   BOOST_CHECK(!(boost::multiprecision::signbit)(key));
+   BOOST_CHECK(key == zero);
+   BOOST_CHECK(zero_hash == std::hash<T>()(key));
+   std::unordered_map<T, int> values;
+   values.emplace(std::move(key), 7);
+   const auto found = values.find(zero);
+   BOOST_CHECK(found != values.end() && found->second == 7);
+   zero = -zero;
+   BOOST_CHECK(!(boost::multiprecision::signbit)(zero));
+   const auto positive = values.find(zero);
+   BOOST_CHECK(positive != values.end() && positive->second == 7);
+
+   const double inf = std::numeric_limits<double>::infinity();
+   const double special_values[] = {inf, -inf, std::numeric_limits<double>::quiet_NaN()};
+   for (double special : special_values)
+   {
+      T first(1), second(3);
+      first = special;
+      second = special;
+      BOOST_CHECK(boost::hash<T>()(first) == std::hash<T>()(second));
+   }
+}
+#endif
+
 int main()
 {
    test<boost::multiprecision::cpp_int>();
@@ -81,6 +122,8 @@ int main()
 
 #ifdef TEST_MPFR
    test<boost::multiprecision::mpfr_float_50>();
+   test_mpfr_special_values<boost::multiprecision::mpfr_float>();
+   test_mpfr_special_values<boost::multiprecision::mpfr_float_50>();
 #endif
 #ifdef TEST_MPFI
    test<boost::multiprecision::mpfi_float_50>();
