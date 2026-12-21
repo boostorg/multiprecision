@@ -1746,8 +1746,12 @@ public:
             ++s;
          }
       }
+      this->normalize();
       if (isneg)
+      {
          this->negate();
+         this->normalize();
+      }
    }
    void do_assign_string(const char* s, const std::integral_constant<bool, false>&)
    {
