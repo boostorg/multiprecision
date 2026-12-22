@@ -742,7 +742,8 @@ eval_multiply(
    carry >>= limb_bits;
    carry += x * z;
    pr[2] = static_cast<limb_type>(carry & ~static_cast<limb_type>(0));
-   pr[3] = static_cast<limb_type>(carry >> limb_bits);
+   if (result.size() > 3)
+      pr[3] = static_cast<limb_type>(carry >> limb_bits);
 #else
    pr[0] = static_cast<limb_type>(carry);
    carry >>= limb_bits;
@@ -751,7 +752,8 @@ eval_multiply(
    carry >>= limb_bits;
    carry += x * z;
    pr[2] = static_cast<limb_type>(carry);
-   pr[3] = static_cast<limb_type>(carry >> limb_bits);
+   if (result.size() > 3)
+      pr[3] = static_cast<limb_type>(carry >> limb_bits);
 #endif
    result.sign(s);
    result.normalize();
@@ -788,7 +790,8 @@ eval_multiply(
    carry >>= limb_bits;
    carry += pr[2] + x * z;
    pr[2] = static_cast<limb_type>(carry & ~static_cast<limb_type>(0));
-   pr[3] = static_cast<limb_type>(carry >> limb_bits);
+   if (result.size() > 3)
+      pr[3] = static_cast<limb_type>(carry >> limb_bits);
 #else
    pr[0] = static_cast<limb_type>(carry);
    carry >>= limb_bits;
@@ -801,7 +804,8 @@ eval_multiply(
    carry >>= limb_bits;
    carry += pr[2] + x * z;
    pr[2] = static_cast<limb_type>(carry);
-   pr[3] = static_cast<limb_type>(carry >> limb_bits);
+   if (result.size() > 3)
+      pr[3] = static_cast<limb_type>(carry >> limb_bits);
 #endif
    result.sign(false);
    result.normalize();
