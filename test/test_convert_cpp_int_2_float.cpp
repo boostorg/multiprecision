@@ -101,8 +101,27 @@ void test_convert()
    }
 }
 
+void test_int128_to_float_overflow()
+{
+   //
+   // int128_t values whose magnitude rounds above FLT_MAX give an infinity of the right sign:
+   //
+   const int128_t big = (std::numeric_limits<int128_t>::max)(); // 2^128 - 1
+   BOOST_TEST(big.convert_to<float>() == std::numeric_limits<float>::infinity());
+   BOOST_TEST((-big).convert_to<float>() == -std::numeric_limits<float>::infinity());
+   BOOST_TEST(static_cast<float>(int128_t(-big)) == -std::numeric_limits<float>::infinity());
+   // 2^128 - 2^104 is FLT_MAX exactly:
+   const int128_t fmax = big - ((int128_t(1) << 104) - 1);
+   BOOST_TEST(fmax.convert_to<float>() == (std::numeric_limits<float>::max)());
+   BOOST_TEST((-fmax).convert_to<float>() == -(std::numeric_limits<float>::max)());
+   // Signed integer targets still saturate:
+   BOOST_TEST((-big).convert_to<long long>() == (std::numeric_limits<long long>::min)());
+   BOOST_TEST(big.convert_to<long long>() == (std::numeric_limits<long long>::max)());
+}
+
 int main()
 {
+   test_int128_to_float_overflow();
    test_convert<cpp_int, float>();
    test_convert<cpp_int, double>();
    return boost::report_errors();

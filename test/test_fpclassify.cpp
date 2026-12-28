@@ -414,6 +414,17 @@ int main()
 #ifdef TEST_CPP_BIN_FLOAT
    test<boost::multiprecision::cpp_bin_float_50>();
    test<boost::multiprecision::number<boost::multiprecision::cpp_bin_float<35, boost::multiprecision::digit_base_10, std::allocator<char>, long long> > >();
+   {
+      using value_type = boost::multiprecision::cpp_bin_float_50;
+      const value_type positive_nan = (std::numeric_limits<value_type>::quiet_NaN)();
+      const value_type negative_nan = boost::math::changesign(positive_nan);
+      const value_type copied_negative_nan = boost::math::copysign(positive_nan, value_type(-1));
+      const value_type changed_positive_nan = boost::math::changesign(copied_negative_nan);
+      BOOST_CHECK((::boost::math::isnan)(negative_nan));
+      BOOST_CHECK((::boost::math::signbit)(negative_nan) > 0);
+      BOOST_CHECK((::boost::math::isnan)(changed_positive_nan));
+      BOOST_CHECK((::boost::math::signbit)(changed_positive_nan) == 0);
+   }
 #endif
 #ifdef TEST_CPP_DOUBLE_FLOAT
    test<boost::multiprecision::cpp_double_float>();
