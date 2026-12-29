@@ -107,5 +107,33 @@ int main()
    BOOST_TEST(i10 == 0);
    BOOST_TEST_EQ(i10.sign(), 0);
 
+   // The same for assignment, conversion and arithmetic, in a type
+   // with fewer bits than the integer that stores it:
+   using int48_type = number<cpp_int_backend<48, 48, signed_magnitude, unchecked, void> >;
+   const std::int64_t two_48 = std::int64_t(1) << 48;
+   int48_type i11;
+   i11 = -two_48;
+   BOOST_TEST(i11 == 0);
+   BOOST_TEST_EQ(i11.sign(), 0);
+   int48_type i12(static_cast<int128_t>(-two_48));
+   BOOST_TEST(i12 == 0);
+   BOOST_TEST_EQ(i12.sign(), 0);
+   int48_type i13(-1);
+   i13 <<= 48;
+   BOOST_TEST(i13 == 0);
+   BOOST_TEST_EQ(i13.sign(), 0);
+   int48_type i14(-two_48 / 2);
+   i14 *= 2;
+   BOOST_TEST(i14 == 0);
+   BOOST_TEST_EQ(i14.sign(), 0);
+   int48_type i15(-two_48 / 2);
+   i15 += i15;
+   BOOST_TEST(i15 == 0);
+   BOOST_TEST_EQ(i15.sign(), 0);
+   int48_type i16(1 - two_48);
+   --i16;
+   BOOST_TEST(i16 == 0);
+   BOOST_TEST_EQ(i16.sign(), 0);
+
    return boost::report_errors();
 }

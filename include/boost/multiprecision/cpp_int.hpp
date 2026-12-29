@@ -1102,10 +1102,10 @@ struct cpp_int_base<MinBits, MinBits, signed_magnitude, Checked, void, true>
    }
    BOOST_MP_FORCEINLINE BOOST_MP_CXX14_CONSTEXPR void normalize() noexcept((Checked == unchecked))
    {
-      if (!m_data)
-         m_sign = false; // zero is always unsigned
       detail::verify_limb_mask(true, m_data, limb_mask, checked_type());
       m_data &= limb_mask;
+      if (!m_data)
+         m_sign = false; // zero is always unsigned
    }
 
    BOOST_MP_FORCEINLINE constexpr cpp_int_base() noexcept : m_data(0), m_sign(false) {}
