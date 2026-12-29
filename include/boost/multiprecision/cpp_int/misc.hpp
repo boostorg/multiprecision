@@ -669,13 +669,81 @@ eval_gcd(
 // "A Double Digit Lehmer-Euclid Algorithm for Finding the GCD of Long Integers",
 // Tudor Jebelean, J Symbolic Computation, 1995 (19), 145.
 //
+//
+// The last step of both versions replaces U and V by
+//
+// y0 * V - x0 * U and x1 * U - y1 * V
+//
+// when i is even, and by the same values with the opposite sign when i is odd.
+//
+// The results are never larger than U, but the products can need one more limb,
+// and a type with a fixed precision may have no room for it.  So we calculate both
+// results together, one limb at a time, and never store the products.
+//
+template <std::size_t MinBits1, std::size_t MaxBits1, cpp_integer_type SignType1, cpp_int_check_type Checked1, class Allocator1>
+void eval_gcd_lehmer_update(cpp_int_backend<MinBits1, MaxBits1, SignType1, Checked1, Allocator1>& U, cpp_int_backend<MinBits1, MaxBits1, SignType1, Checked1, Allocator1>& V, limb_type x0, limb_type y0, limb_type x1, limb_type y1, bool even)
+{
+   constexpr limb_type limb_mask = ~static_cast<limb_type>(0u);
+
+   const std::size_t n = U.size();
+   std::size_t       m = V.size();
+   V.resize(n, n);
+   limb_type* pu = U.limbs();
+   limb_type* pv = V.limbs();
+   for (; m < n; ++m)
+      pv[m] = 0;
+   //
+   // Name the operands so that U = a0 * a - b0 * b and V = b1 * b - a1 * a:
+   //
+   const limb_type* a  = even ? pv : pu;
+   const limb_type* b  = even ? pu : pv;
+   const limb_type  a0 = even ? y0 : x0;
+   const limb_type  b0 = even ? x0 : y0;
+   const limb_type  a1 = even ? y1 : x1;
+   const limb_type  b1 = even ? x1 : y1;
+
+   double_limb_type carry_a0 = 0, carry_b0 = 0, carry_a1 = 0, carry_b1 = 0;
+   limb_type        borrow_u = 0, borrow_v = 0;
+
+   for (std::size_t j = 0; j < n; ++j)
+   {
+      carry_a0 += static_cast<double_limb_type>(a[j]) * a0;
+      carry_b0 += static_cast<double_limb_type>(b[j]) * b0;
+      carry_a1 += static_cast<double_limb_type>(a[j]) * a1;
+      carry_b1 += static_cast<double_limb_type>(b[j]) * b1;
+
+      const limb_type la0 = static_cast<limb_type>(carry_a0 & limb_mask);
+      const limb_type lb0 = static_cast<limb_type>(carry_b0 & limb_mask);
+      const limb_type la1 = static_cast<limb_type>(carry_a1 & limb_mask);
+      const limb_type lb1 = static_cast<limb_type>(carry_b1 & limb_mask);
+
+      const limb_type u = la0 - lb0;
+      const limb_type v = lb1 - la1;
+      pu[j]    = u - borrow_u;
+      pv[j]    = v - borrow_v;
+      borrow_u = static_cast<limb_type>((la0 < lb0) || (u < borrow_u));
+      borrow_v = static_cast<limb_type>((lb1 < la1) || (v < borrow_v));
+
+      carry_a0 >>= bits_per_limb;
+      carry_b0 >>= bits_per_limb;
+      carry_a1 >>= bits_per_limb;
+      carry_b1 >>= bits_per_limb;
+   }
+   // Neither result is negative, and both fit in n limbs:
+   BOOST_MP_ASSERT(carry_a0 == carry_b0 + borrow_u);
+   BOOST_MP_ASSERT(carry_b1 == carry_a1 + borrow_v);
+
+   U.normalize();
+   V.normalize();
+}
+
 #ifndef BOOST_HAS_INT128
 //
 // When double_limb_type is a native integer type then we should just use it and not worry about the consequences.
 // This can eliminate approximately a full limb with each call.
 //
-template <std::size_t MinBits1, std::size_t MaxBits1, cpp_integer_type SignType1, cpp_int_check_type Checked1, class Allocator1, class Storage>
-void eval_gcd_lehmer(cpp_int_backend<MinBits1, MaxBits1, SignType1, Checked1, Allocator1>& U, cpp_int_backend<MinBits1, MaxBits1, SignType1, Checked1, Allocator1>& V, std::size_t lu, Storage& storage)
+template <std::size_t MinBits1, std::size_t MaxBits1, cpp_integer_type SignType1, cpp_int_check_type Checked1, class Allocator1>
+void eval_gcd_lehmer(cpp_int_backend<MinBits1, MaxBits1, SignType1, Checked1, Allocator1>& U, cpp_int_backend<MinBits1, MaxBits1, SignType1, Checked1, Allocator1>& V, std::size_t lu)
 {
    //
    // Extract the leading 2 * bits_per_limb bits from U and V:
@@ -773,46 +841,7 @@ void eval_gcd_lehmer(cpp_int_backend<MinBits1, MaxBits1, SignType1, Checked1, Al
    // the appropriate subtraction depending on the whether i is
    // even or odd:
    //
-   std::size_t                                                             ts = U.size() + 1;
-   cpp_int_backend<MinBits1, MaxBits1, SignType1, Checked1, Allocator1> t1(storage, ts), t2(storage, ts), t3(storage, ts);
-   eval_multiply(t1, U, static_cast<limb_type>(x[0]));
-   eval_multiply(t2, V, static_cast<limb_type>(y[0]));
-   eval_multiply(t3, U, static_cast<limb_type>(x[1]));
-   if ((i & 1u) == 0)
-   {
-      if (x[0] == 0)
-         U = t2;
-      else
-      {
-         BOOST_MP_ASSERT(t2.compare(t1) >= 0);
-         eval_subtract(U, t2, t1);
-         BOOST_MP_ASSERT(U.sign() == false);
-      }
-   }
-   else
-   {
-      BOOST_MP_ASSERT(t1.compare(t2) >= 0);
-      eval_subtract(U, t1, t2);
-      BOOST_MP_ASSERT(U.sign() == false);
-   }
-   eval_multiply(t2, V, static_cast<limb_type>(y[1]));
-   if (i & 1u)
-   {
-      if (x[1] == 0)
-         V = t2;
-      else
-      {
-         BOOST_MP_ASSERT(t2.compare(t3) >= 0);
-         eval_subtract(V, t2, t3);
-         BOOST_MP_ASSERT(V.sign() == false);
-      }
-   }
-   else
-   {
-      BOOST_MP_ASSERT(t3.compare(t2) >= 0);
-      eval_subtract(V, t3, t2);
-      BOOST_MP_ASSERT(V.sign() == false);
-   }
+   eval_gcd_lehmer_update(U, V, static_cast<limb_type>(x[0]), static_cast<limb_type>(y[0]), static_cast<limb_type>(x[1]), static_cast<limb_type>(y[1]), (i & 1u) == 0);
    BOOST_MP_ASSERT(U.compare(V) >= 0);
    BOOST_MP_ASSERT(lu > eval_msb(U));
 #ifdef BOOST_MP_GCD_DEBUG
@@ -849,7 +878,6 @@ void eval_gcd_lehmer(cpp_int_backend<MinBits1, MaxBits1, SignType1, Checked1, Al
          eval_right_shift(V, eval_lsb(V));
       }
    }
-   storage.deallocate(ts * 3);
 }
 
 #else
@@ -878,8 +906,8 @@ BOOST_FORCEINLINE void divide_subtract(double_limb_type& q, double_limb_type& u,
    }
 }
 
-template <std::size_t MinBits1, std::size_t MaxBits1, cpp_integer_type SignType1, cpp_int_check_type Checked1, class Allocator1, class Storage>
-void eval_gcd_lehmer(cpp_int_backend<MinBits1, MaxBits1, SignType1, Checked1, Allocator1>& U, cpp_int_backend<MinBits1, MaxBits1, SignType1, Checked1, Allocator1>& V, std::size_t lu, Storage& storage)
+template <std::size_t MinBits1, std::size_t MaxBits1, cpp_integer_type SignType1, cpp_int_check_type Checked1, class Allocator1>
+void eval_gcd_lehmer(cpp_int_backend<MinBits1, MaxBits1, SignType1, Checked1, Allocator1>& U, cpp_int_backend<MinBits1, MaxBits1, SignType1, Checked1, Allocator1>& V, std::size_t lu)
 {
    //
    // Extract the leading 2*bits_per_limb bits from U and V:
@@ -1040,46 +1068,7 @@ void eval_gcd_lehmer(cpp_int_backend<MinBits1, MaxBits1, SignType1, Checked1, Al
    // the appropriate subtraction depending on the whether i is
    // even or odd:
    //
-   std::size_t ts = U.size() + 1;
-   cpp_int_backend<MinBits1, MaxBits1, SignType1, Checked1, Allocator1> t1(storage, ts), t2(storage, ts), t3(storage, ts);
-   eval_multiply(t1, U, x[0]);
-   eval_multiply(t2, V, y[0]);
-   eval_multiply(t3, U, x[1]);
-   if ((i & 1u) == 0)
-   {
-      if (x[0] == 0)
-         U = t2;
-      else
-      {
-         BOOST_MP_ASSERT(t2.compare(t1) >= 0);
-         eval_subtract(U, t2, t1);
-         BOOST_MP_ASSERT(U.sign() == false);
-      }
-   }
-   else
-   {
-      BOOST_MP_ASSERT(t1.compare(t2) >= 0);
-      eval_subtract(U, t1, t2);
-      BOOST_MP_ASSERT(U.sign() == false);
-   }
-   eval_multiply(t2, V, y[1]);
-   if (i & 1u)
-   {
-      if (x[1] == 0)
-         V = t2;
-      else
-      {
-         BOOST_MP_ASSERT(t2.compare(t3) >= 0);
-         eval_subtract(V, t2, t3);
-         BOOST_MP_ASSERT(V.sign() == false);
-      }
-   }
-   else
-   {
-      BOOST_MP_ASSERT(t3.compare(t2) >= 0);
-      eval_subtract(V, t3, t2);
-      BOOST_MP_ASSERT(V.sign() == false);
-   }
+   eval_gcd_lehmer_update(U, V, x[0], y[0], x[1], y[1], (i & 1u) == 0);
    BOOST_MP_ASSERT(U.compare(V) >= 0);
    BOOST_MP_ASSERT(lu > eval_msb(U));
 #ifdef BOOST_MP_GCD_DEBUG
@@ -1116,7 +1105,6 @@ void eval_gcd_lehmer(cpp_int_backend<MinBits1, MaxBits1, SignType1, Checked1, Al
          eval_right_shift(V, eval_lsb(V));
       }
    }
-   storage.deallocate(ts * 3);
 }
 
 #endif
@@ -1143,7 +1131,7 @@ eval_gcd(
       return;
    }
    std::size_t temp_size = (std::max)(a.size(), b.size()) + 1;
-   typename cpp_int_backend<MinBits1, MaxBits1, SignType1, Checked1, Allocator1>::scoped_shared_storage storage(a, temp_size * 6);
+   typename cpp_int_backend<MinBits1, MaxBits1, SignType1, Checked1, Allocator1>::scoped_shared_storage storage(a, temp_size * 3);
 
    cpp_int_backend<MinBits1, MaxBits1, SignType1, Checked1, Allocator1> U(storage, temp_size);
    cpp_int_backend<MinBits1, MaxBits1, SignType1, Checked1, Allocator1> V(storage, temp_size);
@@ -1214,7 +1202,7 @@ eval_gcd(
       if (lu - lv <= bits_per_limb / 2)
 #endif
       {
-         eval_gcd_lehmer(U, V, lu, storage);
+         eval_gcd_lehmer(U, V, lu);
       }
       else
       {
