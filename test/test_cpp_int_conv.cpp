@@ -14,6 +14,30 @@
 
 #include <boost/multiprecision/cpp_int.hpp>
 
+template <class T, class F>
+void test_truncate_to_zero()
+{
+   // Zero is always unsigned, also when it comes from a negative fraction:
+   T i(static_cast<F>(-0.5));
+   BOOST_TEST(i == 0);
+   BOOST_TEST(i == T(0));
+   BOOST_TEST(!(i < 0));
+   BOOST_TEST_EQ(i.sign(), 0);
+   BOOST_TEST_EQ(i.str(), "0");
+   BOOST_TEST_EQ(hash_value(i), hash_value(T(0)));
+
+   BOOST_TEST_EQ(T(static_cast<F>(-1.5)), T(-1));
+   BOOST_TEST_EQ(T(static_cast<F>(0.5)), T(0));
+}
+
+template <class T>
+void test_truncate_to_zero()
+{
+   test_truncate_to_zero<T, float>();
+   test_truncate_to_zero<T, double>();
+   test_truncate_to_zero<T, long double>();
+}
+
 int main()
 {
    using namespace boost::multiprecision;
@@ -69,6 +93,19 @@ int main()
    ++i9;
    i7 = i9;
    BOOST_TEST(i7 == 1 - 5677334);
+
+   test_truncate_to_zero<number<cpp_int_backend<32, 32, signed_magnitude, unchecked, void> > >();
+   test_truncate_to_zero<number<cpp_int_backend<32, 32, signed_magnitude, checked, void> > >();
+   test_truncate_to_zero<number<cpp_int_backend<64, 64, signed_magnitude, unchecked, void> > >();
+   test_truncate_to_zero<int128_t>();
+   test_truncate_to_zero<checked_int128_t>();
+   test_truncate_to_zero<int256_t>();
+   test_truncate_to_zero<cpp_int>();
+
+   // An unchecked conversion that keeps only zero bits:
+   number<cpp_int_backend<8, 8, signed_magnitude, unchecked, void> > i10(-256);
+   BOOST_TEST(i10 == 0);
+   BOOST_TEST_EQ(i10.sign(), 0);
 
    return boost::report_errors();
 }
