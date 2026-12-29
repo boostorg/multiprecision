@@ -2156,6 +2156,83 @@ inline void eval_ceil(cpp_bin_float<Digits, DigitBase, Allocator, Exponent, MinE
    eval_left_shift(res.bits(), static_cast<unsigned>(shift));
 }
 
+template <unsigned Digits, digit_base_type DigitBase, class Allocator, class Exponent, Exponent MinE, Exponent MaxE>
+inline void eval_fmod(cpp_bin_float<Digits, DigitBase, Allocator, Exponent, MinE, MaxE>& res, const cpp_bin_float<Digits, DigitBase, Allocator, Exponent, MinE, MaxE>& a, const cpp_bin_float<Digits, DigitBase, Allocator, Exponent, MinE, MaxE>& b)
+{
+   using default_ops::eval_bit_set;
+   using default_ops::eval_fpclassify;
+   using default_ops::eval_left_shift;
+   using default_ops::eval_modulus;
+   using default_ops::eval_multiply;
+
+   using float_type           = cpp_bin_float<Digits, DigitBase, Allocator, Exponent, MinE, MaxE>;
+   using rep_type             = typename float_type::rep_type;
+   using double_rep_type      = typename float_type::double_rep_type;
+   using unsigned_exponent    = typename boost::multiprecision::detail::make_unsigned<Exponent>::type;
+   constexpr unsigned bits    = float_type::bit_count;
+
+   const int class_a = eval_fpclassify(a);
+   const int class_b = eval_fpclassify(b);
+
+   if ((class_a == static_cast<int>(FP_NAN)) || (class_a == static_cast<int>(FP_INFINITE)) || (class_b == static_cast<int>(FP_NAN)) || (class_b == static_cast<int>(FP_ZERO)))
+   {
+      res   = std::numeric_limits<number<float_type> >::quiet_NaN().backend();
+      errno = EDOM;
+      return;
+   }
+   if ((class_a == static_cast<int>(FP_ZERO)) || (class_b == static_cast<int>(FP_INFINITE)) || (a.exponent() < b.exponent()) || ((a.exponent() == b.exponent()) && (a.bits().compare(b.bits()) < 0)))
+   {
+      // |a| < |b|
+      res = a;
+      return;
+   }
+   //
+   // The quotient a / b can have many more digits than we can store, so don't
+   // calculate it.  With d = a.exponent() - b.exponent() the result is exactly
+   //
+   // ((a.bits() * 2^d) mod b.bits()) * 2^(b.exponent() - bits + 1)
+   //
+   unsigned_exponent     d = static_cast<unsigned_exponent>(static_cast<unsigned_exponent>(a.exponent()) - static_cast<unsigned_exponent>(b.exponent()));
+   const bool            s = a.sign();
+   const Exponent        e = b.exponent();
+   const double_rep_type m(b.bits());
+   double_rep_type       r;
+
+   if (d <= bits)
+   {
+      r = a.bits();
+      eval_left_shift(r, static_cast<double_limb_type>(d));
+      eval_modulus(r, m);
+   }
+   else
+   {
+      // Calculate 2^d mod b.bits() by repeated squaring, starting from
+      // the leading digits of d:
+      unsigned shift = 0;
+      while (static_cast<unsigned_exponent>(d >> shift) > bits)
+         ++shift;
+      eval_bit_set(r, static_cast<unsigned>(d >> shift));
+      eval_modulus(r, m);
+      while (shift--)
+      {
+         const rep_type t(r);
+         eval_multiply(r, t, t);
+         eval_modulus(r, m);
+         if ((d >> shift) & 1u)
+         {
+            eval_left_shift(r, 1u);
+            eval_modulus(r, m);
+         }
+      }
+      const rep_type t(r);
+      eval_multiply(r, t, a.bits());
+      eval_modulus(r, m);
+   }
+   res.exponent() = e;
+   copy_and_round(res, r);
+   res.sign() = s;
+}
+
 template <unsigned D1, backends::digit_base_type B1, class A1, class E1, E1 M1, E1 M2>
 int eval_signbit(const cpp_bin_float<D1, B1, A1, E1, M1, M2>& val)
 {

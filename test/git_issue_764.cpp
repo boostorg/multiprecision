@@ -64,8 +64,10 @@ void test_fmod_nearly_whole_divisor_case(const char* x, const char* y, const boo
 
     const FloatType dividend { x };
     const FloatType divisor { y };
-    const FloatType quotient { expect_negative ? -10 : 10 };
-    const FloatType expected { dividend - (quotient * divisor) };
+    // The quotient is 10 = 8 + 2. The product 10 * divisor would be rounded,
+    // the products and the differences here are exact.
+    const FloatType multiple { expect_negative ? FloatType(-divisor) : divisor };
+    const FloatType expected { FloatType(dividend - (8 * multiple)) - (2 * multiple) };
     const FloatType fmod_mp { fmod(dividend, divisor) };
 
     BOOST_TEST(divisor != FloatType("10"));
