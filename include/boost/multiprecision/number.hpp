@@ -2268,7 +2268,7 @@ inline std::ostream& operator<<(std::ostream& os, const expression<tag, A1, A2, 
 // and let the backend's string parser make use of it.  This fixes most use cases
 // including CSV type formats such as those used by the Random lib.
 //
-inline std::string read_string_while(std::istream& is, std::string const& permitted_chars)
+inline std::string read_string_while(std::istream& is, std::string const& permitted_chars, bool allow_leading_sign = false)
 {
    std::ios_base::iostate     state = std::ios_base::goodbit;
    const std::istream::sentry sentry_check(is);
@@ -2284,7 +2284,8 @@ inline std::string read_string_while(std::istream& is, std::string const& permit
             state |= std::ios_base::eofbit;
             break;
          }
-         else if (permitted_chars.find_first_of(std::istream::traits_type::to_char_type(c)) == std::string::npos)
+         else if (permitted_chars.find_first_of(std::istream::traits_type::to_char_type(c)) == std::string::npos
+                  && !(allow_leading_sign && result.empty() && (c == '+' || c == '-')))
          {
             // Invalid numeric character, stop reading:
             //is.rdbuf()->sputbackc(static_cast<char>(c));
@@ -2314,11 +2315,11 @@ inline std::istream& operator>>(std::istream& is, number<Backend, ExpressionTemp
    {
    case boost::multiprecision::number_kind_integer:
       if (oct_format)
-         s = detail::read_string_while(is, "+-01234567");
+         s = detail::read_string_while(is, "01234567", true);
       else if (hex_format)
-         s = detail::read_string_while(is, "+-xXabcdefABCDEF0123456789");
+         s = detail::read_string_while(is, "xXabcdefABCDEF0123456789", true);
       else
-         s = detail::read_string_while(is, "+-0123456789");
+         s = detail::read_string_while(is, "0123456789", true);
       break;
    case boost::multiprecision::number_kind_rational:
       if (oct_format)
@@ -2343,11 +2344,28 @@ inline std::istream& operator>>(std::istream& is, number<Backend, ExpressionTemp
    }
    if (s.size())
    {
-      if (hex_format && (number_category<Backend>::value == number_kind_integer) && ((s[0] != '0') || (s[1] != 'x')))
-         s.insert(s.find_first_not_of("+-"), "0x");
-      if (oct_format && (number_category<Backend>::value == number_kind_integer) && (s[0] != '0'))
-         s.insert(s.find_first_not_of("+-"), "0");
+      bool negative = false;
+      if (number_category<Backend>::value == number_kind_integer)
+      {
+         // Backends recognize radix prefixes on the magnitude. Apply the sign separately.
+         negative = s[0] == '-';
+         if (negative || s[0] == '+')
+            s.erase(0, 1);
+         const bool has_hex_prefix = hex_format && (s.compare(0, 2, "0x") == 0 || s.compare(0, 2, "0X") == 0);
+         if (s.empty() || (has_hex_prefix && s.size() == 2))
+         {
+            r.assign("0");
+            is.setstate(std::ios_base::failbit);
+            return is;
+         }
+         if (hex_format && !has_hex_prefix)
+            s.insert(0, "0x");
+         else if (oct_format && s[0] != '0')
+            s.insert(0, "0");
+      }
       r.assign(s);
+      if (negative)
+         r.backend().negate();
    }
    else if (!is.fail())
       is.setstate(std::istream::failbit);

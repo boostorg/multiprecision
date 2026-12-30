@@ -35,6 +35,48 @@ void test_integer()
    T                  val;
    iss >> val;
    BOOST_CHECK_EQUAL(val, 123);
+
+   const std::ios_base::fmtflags bases[] = {std::ios_base::dec, std::ios_base::oct, std::ios_base::hex};
+   const int first_values[] = {12, 10, 18};
+   for (unsigned i = 0; i < 3; ++i)
+   {
+      std::istringstream values("12+3-12");
+      values.setf(bases[i], std::ios_base::basefield);
+      BOOST_CHECK(values >> val);
+      BOOST_CHECK_EQUAL(val, first_values[i]);
+      BOOST_CHECK_EQUAL(values.peek(), '+');
+      BOOST_CHECK(values >> val);
+      BOOST_CHECK_EQUAL(val, 3);
+      BOOST_CHECK_EQUAL(values.peek(), '-');
+      BOOST_CHECK(values >> val);
+      BOOST_CHECK_EQUAL(val, -first_values[i]);
+      BOOST_CHECK(values.eof());
+   }
+
+   std::istringstream hex("+0X10-0x2");
+   hex >> std::hex;
+   BOOST_CHECK(hex >> val);
+   BOOST_CHECK_EQUAL(val, 16);
+   BOOST_CHECK(hex >> val);
+   BOOST_CHECK_EQUAL(val, -2);
+
+   std::istringstream lone_sign("-");
+   BOOST_CHECK(!(lone_sign >> val));
+   BOOST_CHECK(lone_sign.fail() && lone_sign.eof());
+   BOOST_CHECK_EQUAL(val, 0);
+
+   std::istringstream bare_prefix("+0X-3");
+   bare_prefix >> std::hex;
+   BOOST_CHECK(!(bare_prefix >> val));
+   BOOST_CHECK(bare_prefix.fail() && !bare_prefix.eof());
+   bare_prefix.clear();
+   BOOST_CHECK_EQUAL(bare_prefix.peek(), '-');
+
+   std::istringstream doubled_sign("++3");
+   BOOST_CHECK(!(doubled_sign >> val));
+   BOOST_CHECK(doubled_sign.fail() && !doubled_sign.eof());
+   doubled_sign.clear();
+   BOOST_CHECK_EQUAL(doubled_sign.peek(), '+');
 }
 
 template <class T>
@@ -127,5 +169,5 @@ int main()
 #ifdef TEST_MPFI
    test_interval<boost::multiprecision::mpfi_float_50>();
 #endif
-   return 0;
+   return boost::report_errors();
 }
