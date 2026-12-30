@@ -696,6 +696,19 @@ class cpp_double_fp_backend
          return *this;
       }
 
+      // For float and double at run time the errors of the products come from fma.
+      // The split below rounds to infinity for arguments at the top of the range.
+
+      BOOST_IF_CONSTEXPR (std::is_same<float_type, float>::value || std::is_same<float_type, double>::value)
+      {
+         if (!BOOST_MP_IS_CONST_EVALUATED(data.first))
+         {
+            divide_fma(v);
+
+            return *this;
+         }
+      }
+
       // The division algorithm has been taken from Victor Shoup,
       // package WinNTL-5_3_2. It might originally be related to the
       // K. Briggs work. The algorithm has been significantly simplified
@@ -1134,8 +1147,87 @@ private:
       data = arithmetic::two_hilo_sum(data.first, thi_tlo.second + data.second);
    }
 
+   constexpr auto set_inf(const bool b_neg) -> void
+   {
+      *this = cpp_double_fp_backend::my_value_inf();
+
+      if (b_neg)
+      {
+         negate();
+      }
+   }
+
+   // Stores hi + lo, where abs(lo) is much smaller than abs(hi).
+   constexpr auto set_normalized(const float_type hi, const float_type lo) -> void
+   {
+      const float_type sum { hi + lo };
+
+      if (cpp_df_qf_detail::ccmath::isinf(sum))
+      {
+         set_inf(hi < float_type { 0.0F });
+
+         return;
+      }
+
+      data.first  = sum;
+      data.second = float_type { hi - sum } + lo;
+   }
+
+   constexpr auto multiply_fma(const cpp_double_fp_backend& v) -> void
+   {
+      const float_type C { data.first * v.data.first };
+
+      if (cpp_df_qf_detail::ccmath::isinf(C))
+      {
+         set_inf(isneg_unchecked() != v.isneg_unchecked());
+
+         return;
+      }
+
+      const float_type c
+      {
+           cpp_df_qf_detail::ccmath::unsafe::fma(data.first, v.data.first, float_type { -C })
+         + (data.first * v.data.second)
+         + (data.second * v.data.first)
+      };
+
+      set_normalized(C, c);
+   }
+
+   constexpr auto divide_fma(const cpp_double_fp_backend& v) -> void
+   {
+      const float_type C { data.first / v.data.first };
+
+      if (cpp_df_qf_detail::ccmath::isinf(C))
+      {
+         set_inf(isneg_unchecked() != v.isneg_unchecked());
+
+         return;
+      }
+
+      // data.first - C * v.data.first, without rounding and without forming the product.
+      const float_type r { cpp_df_qf_detail::ccmath::unsafe::fma(float_type { -C }, v.data.first, data.first) };
+
+      const float_type c { float_type { float_type { r + data.second } - float_type { C * v.data.second } } / v.data.first };
+
+      set_normalized(C, c);
+   }
+
    constexpr auto mul_unchecked(const cpp_double_fp_backend& v) -> void
    {
+      // For float and double at run time the error of the product comes from fma.
+      // The split below rounds to infinity for arguments at the top of the range.
+
+      BOOST_IF_CONSTEXPR (std::is_same<float_type, float>::value || std::is_same<float_type, double>::value)
+      {
+         if (!BOOST_MP_IS_CONST_EVALUATED(data.first))
+         {
+            multiply_fma(v);
+
+            return;
+         }
+      }
+
       // The multiplication algorithm has been taken from Victor Shoup,
       // package WinNTL-5_3_2. It might originally be related to the
       // K. Briggs work. The algorithm has been significantly simplified
