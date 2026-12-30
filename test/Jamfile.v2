@@ -1286,6 +1286,7 @@ test-suite misc :
       [ run git_issue_759.cpp : : : [ check-target-builds ../config//has_float128 : <source>quadmath : <build>no ] ]
       [ run git_issue_764.cpp ]
       [ run git_issue_766.cpp ]
+      [ run test_cpp_bin_float_fmod.cpp no_eh_support ]
       [ compile git_issue_98.cpp :
          [ check-target-builds ../config//has_float128 : <define>TEST_FLOAT128 <source>quadmath : ]
          [ check-target-builds ../config//has_gmp : <define>TEST_GMP <source>gmp : ]
