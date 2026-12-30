@@ -513,6 +513,7 @@ test-suite functions_and_limits :
 
       [ run test_cpp_bin_float_tgamma.cpp ]
       [ run test_cpp_dec_float_tgamma.cpp ]
+      [ run test_cpp_double_fp_single_limb.cpp : : : [ check-target-builds ../config//has_float128 : <source>quadmath ] ]
       [ run test_cpp_double_float_tgamma.cpp : : : [ check-target-builds ../config//has_float128 : <source>quadmath ] ]
       [ run test_cpp_double_float_bessel_versus_bin_and_dec.cpp : : : [ check-target-builds ../config//has_float128 : <source>quadmath ] ]
 
