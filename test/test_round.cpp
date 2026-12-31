@@ -231,6 +231,32 @@ void check_modf_result(T a, T fract, U ipart)
    }
 }
 
+// The values for which adding 0.5 is not exact:
+template <class T>
+void test_round_exact()
+{
+   const T half(0.5);
+   const T below(half - std::numeric_limits<T>::epsilon() / (std::numeric_limits<T>::radix == 2 ? 4 : 10));
+   if (below < half)
+   {
+      BOOST_CHECK_EQUAL(T(round(below)), T(0));
+      BOOST_CHECK_EQUAL(T(round(-below)), T(0));
+      BOOST_CHECK_EQUAL(iround(below), 0);
+   }
+   BOOST_CHECK_EQUAL(T(round(half)), T(1));
+   BOOST_CHECK_EQUAL(T(round(-half)), T(-1));
+
+   for (int i = 1; i < std::numeric_limits<T>::digits; ++i)
+   {
+      const T p(ldexp(T(1), i));
+      const T n(p + 1);
+      if (T(n - p) != 1)
+         break;
+      BOOST_CHECK_EQUAL(T(round(n)), n);
+      BOOST_CHECK_EQUAL(T(round(-n)), T(-n));
+   }
+}
+
 template <class T>
 void test()
 {
@@ -371,6 +397,8 @@ void test()
       check_trunc_result(static_cast<T>((std::numeric_limits<long long>::min)() + 1), j);
    }
 #endif
+   BOOST_IF_CONSTEXPR (!boost::multiprecision::is_interval_number<T>::value)
+      test_round_exact<T>();
    //
    // Finish off by testing the error handlers:
    //

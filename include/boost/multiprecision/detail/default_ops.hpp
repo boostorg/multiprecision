@@ -1562,10 +1562,50 @@ inline BOOST_MP_CXX14_CONSTEXPR void eval_modf(T& result, T const& arg, T* pipar
 }
 
 template <class T>
+inline BOOST_MP_CXX14_CONSTEXPR void eval_round_imp(T& result, const T& a, const std::integral_constant<bool, false>&)
+{
+   using fp_type = typename boost::multiprecision::detail::canonical<float, T>::type;
+   using ui_type = typename boost::multiprecision::detail::canonical<unsigned, T>::type;
+   //
+   // Don't add 0.5 to a: the sum may need one more digit than T has, and
+   // then rounds to the wrong integer.  The fractional part of a is exact:
+   //
+   const bool neg = eval_get_sign(a) < 0;
+   T          ipart(a), fpart(a); // copies, so that they have the precision of a
+   eval_trunc(ipart, a);
+   eval_subtract(fpart, a, ipart);
+   if (neg)
+      fpart.negate();
+   if (fpart.compare(fp_type(0.5f)) >= 0)
+   {
+      if (neg)
+         eval_subtract(ipart, ui_type(1u));
+      else
+         eval_add(ipart, ui_type(1u));
+   }
+   result = ipart;
+}
+template <class T>
+inline BOOST_MP_CXX14_CONSTEXPR void eval_round_imp(T& result, const T& a, const std::integral_constant<bool, true>&)
+{
+   // The fractional part means nothing for an interval that contains an integer:
+   using fp_type = typename boost::multiprecision::detail::canonical<float, T>::type;
+   if (eval_get_sign(a) < 0)
+   {
+      eval_subtract(result, a, fp_type(0.5f));
+      eval_ceil(result, result);
+   }
+   else
+   {
+      eval_add(result, a, fp_type(0.5f));
+      eval_floor(result, result);
+   }
+}
+
+template <class T>
 inline BOOST_MP_CXX14_CONSTEXPR void eval_round(T& result, const T& a)
 {
    static_assert(number_category<T>::value == number_kind_floating_point, "The round function is only valid for floating point types.");
-   using fp_type = typename boost::multiprecision::detail::canonical<float, T>::type;
    int                                                                       c = eval_fpclassify(a);
    if (c == static_cast<int>(FP_NAN))
    {
@@ -1577,15 +1617,9 @@ inline BOOST_MP_CXX14_CONSTEXPR void eval_round(T& result, const T& a)
    {
       result = a;
    }
-   else if (eval_get_sign(a) < 0)
-   {
-      eval_subtract(result, a, fp_type(0.5f));
-      eval_ceil(result, result);
-   }
    else
    {
-      eval_add(result, a, fp_type(0.5f));
-      eval_floor(result, result);
+      eval_round_imp(result, a, std::integral_constant<bool, is_interval_number<T>::value>());
    }
 }
 
