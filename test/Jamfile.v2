@@ -1042,6 +1042,7 @@ test-suite cpp_int_tests :
       [ run test_cpp_int_deserial.cpp /boost/serialization//boost_serialization /boost/filesystem//boost_filesystem : $(here)/serial_txts : : release <toolset>gcc-mingw:<link>static  ]
       [ run test_cpp_rat_serial.cpp /boost/serialization//boost_serialization : : : release <toolset>gcc-mingw:<link>static  ]
       [ run test_gcd.cpp : : : [ requires cxx11_hdr_random ] ]
+      [ run test_gcd_fixed_precision.cpp : : : [ requires cxx11_hdr_random ] ]
 ;
 
 test-suite misc :
