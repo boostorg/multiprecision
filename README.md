@@ -124,6 +124,15 @@ Our [package on this page](https://github.com/boostorg/multiprecision/releases)
 already includes a copy of [Boost.Config](https://github.com/boostorg/config).
 So no other downloads are required.
 
+The CMake option `BOOST_MP_STANDALONE` defaults to `ON` when configuring
+Multiprecision separately from the Boost superproject. When configuring through
+the Boost superproject, the option is forced `OFF`; setting it to `ON` does
+not select standalone mode in that configuration. To use standalone mode with
+CMake (including `FetchContent`), use the Multiprecision repository or the
+bundled release package instead of the Boost superproject. If using the
+repository rather than the bundled release, make the Boost.Config headers
+available to your consuming target.
+
 Some functionality is reduced in standalone mode.
 A `static_assert` message will alert you if a particular feature has been disabled by standalone mode.
 [`Boost.Math`](https://github.com/boostorg/math) standalone mode is compatiable,
