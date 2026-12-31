@@ -424,6 +424,8 @@ and `ff` is a variable of type `std::ios_base::fmtflags`.
 [[`eval_hypot(b, cb, cb2)`][`void`][Sets `b` to the square root of the sum of the squares of `cb` and `cb2` without undue over or under flow.]]
 [[`eval_hypot(b, cb, a)`][`void`][As above.]]
 [[`eval_hypot(b, a, cb)`][`void`][As above.]]
+[[`eval_hypot(b, cb, cb2, cb3)`][`void`][Sets `b` to the square root of the sum of the squares of `cb`, `cb2` and `cb3` without undue over or under flow.
+               Any of the arguments may also be of arithmetic type.]]
 
 [[`eval_logb(b, cb)`][`B::exponent_type`][Sets `b` to the exponent ['e] of value `cb` such that ['1 <= cb*r[super -b] < r], where ['r] is the radix of type B.
                   The default version of this function is implemented in terms of `eval_ilogb`.]]

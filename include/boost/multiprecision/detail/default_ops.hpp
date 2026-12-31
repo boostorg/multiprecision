@@ -2097,6 +2097,78 @@ inline BOOST_MP_CXX14_CONSTEXPR void eval_hypot(R& result, const T& a, const U& 
    eval_multiply(result, rat, x);
 }
 
+template <class R, class T, class U, class V>
+inline BOOST_MP_CXX14_CONSTEXPR void eval_hypot(R& result, const T& a, const U& b, const V& c)
+{
+   R x, y, z;
+   x = number<R>::canonical_value(a);
+   y = number<R>::canonical_value(b);
+   z = number<R>::canonical_value(c);
+   if (eval_get_sign(x) < 0)
+      x.negate();
+   if (eval_get_sign(y) < 0)
+      y.negate();
+   if (eval_get_sign(z) < 0)
+      z.negate();
+
+   // As in the 2-argument version, an infinity wins over a NaN.
+   int c1 = eval_fpclassify(x);
+   int c2 = eval_fpclassify(y);
+   int c3 = eval_fpclassify(z);
+
+   if (c1 == FP_INFINITE)
+   {
+      result = x;
+      return;
+   }
+   if (c2 == FP_INFINITE)
+   {
+      result = y;
+      return;
+   }
+   if (c3 == FP_INFINITE)
+   {
+      result = z;
+      return;
+   }
+   if (c1 == FP_NAN)
+   {
+      result = x;
+      return;
+   }
+   if (c2 == FP_NAN)
+   {
+      result = y;
+      return;
+   }
+   if (c3 == FP_NAN)
+   {
+      result = z;
+      return;
+   }
+
+   // Scale by the largest value, so the squares can't overflow or underflow.
+   if (eval_gt(y, x))
+      x.swap(y);
+   if (eval_gt(z, x))
+      x.swap(z);
+   if (eval_get_sign(x) == 0)
+   {
+      result = x;
+      return;
+   }
+
+   R t;
+   eval_divide(y, x);
+   eval_divide(z, x);
+   eval_multiply(result, y, y);
+   eval_multiply(t, z, z);
+   eval_add(result, t);
+   eval_increment(result);
+   eval_sqrt(t, result);
+   eval_multiply(result, t, x);
+}
+
 template <class R, class T>
 inline BOOST_MP_CXX14_CONSTEXPR void eval_nearbyint(R& result, const T& a)
 {
@@ -3289,6 +3361,140 @@ fma(const U& a, const V& b, const number<Backend, et_off>& c)
    detail::scoped_default_precision<multiprecision::number<Backend, et_off> > precision_guard(a, b, c);
    number<Backend, et_off>                                                    result;
    eval_multiply_add(result.backend(), number<Backend, et_off>::canonical_value(a), number<Backend, et_off>::canonical_value(b), number<Backend, et_off>::canonical_value(c));
+   return result;
+}
+
+//
+// 3-argument hypot, as in C++17:
+//
+
+namespace default_ops {
+
+struct hypot3_func
+{
+   template <class B, class T, class U, class V>
+   BOOST_MP_CXX14_CONSTEXPR void operator()(B& result, const T& a, const U& b, const V& c) const
+   {
+      eval_hypot(result, a, b, c);
+   }
+};
+
+} // namespace default_ops
+
+template <class Backend, class U, class V>
+inline BOOST_MP_CXX14_CONSTEXPR typename std::enable_if<
+        (number_category<number<Backend, et_on> >::value == number_kind_floating_point) &&
+        (is_number<U>::value || is_number_expression<U>::value || boost::multiprecision::detail::is_arithmetic<U>::value) &&
+        (is_number<V>::value || is_number_expression<V>::value || boost::multiprecision::detail::is_arithmetic<V>::value),
+    detail::expression<detail::function, default_ops::hypot3_func, number<Backend, et_on>, U, V> >::type
+hypot(const number<Backend, et_on>& a, const U& b, const V& c)
+{
+   return detail::expression<detail::function, default_ops::hypot3_func, number<Backend, et_on>, U, V>(
+       default_ops::hypot3_func(), a, b, c);
+}
+
+template <class tag, class Arg1, class Arg2, class Arg3, class Arg4, class U, class V>
+inline BOOST_MP_CXX14_CONSTEXPR typename std::enable_if<
+        (number_category<typename detail::expression<tag, Arg1, Arg2, Arg3, Arg4>::result_type>::value == number_kind_floating_point) &&
+        (is_number<U>::value || is_number_expression<U>::value || boost::multiprecision::detail::is_arithmetic<U>::value) &&
+        (is_number<V>::value || is_number_expression<V>::value || boost::multiprecision::detail::is_arithmetic<V>::value),
+    detail::expression<detail::function, default_ops::hypot3_func, detail::expression<tag, Arg1, Arg2, Arg3, Arg4>, U, V> >::type
+hypot(const detail::expression<tag, Arg1, Arg2, Arg3, Arg4>& a, const U& b, const V& c)
+{
+   return detail::expression<detail::function, default_ops::hypot3_func, detail::expression<tag, Arg1, Arg2, Arg3, Arg4>, U, V>(
+       default_ops::hypot3_func(), a, b, c);
+}
+
+template <class Backend, class U, class V>
+inline BOOST_MP_CXX14_CONSTEXPR typename std::enable_if<
+        (number_category<number<Backend, et_off> >::value == number_kind_floating_point) &&
+        (is_number<U>::value || is_number_expression<U>::value || boost::multiprecision::detail::is_arithmetic<U>::value) &&
+        (is_number<V>::value || is_number_expression<V>::value || boost::multiprecision::detail::is_arithmetic<V>::value),
+    number<Backend, et_off> >::type
+hypot(const number<Backend, et_off>& a, const U& b, const V& c)
+{
+   using default_ops::eval_hypot;
+   detail::scoped_default_precision<multiprecision::number<Backend, et_off> > precision_guard(a, b, c);
+   number<Backend, et_off>                                                    result;
+   eval_hypot(result.backend(), number<Backend, et_off>::canonical_value(a), number<Backend, et_off>::canonical_value(b), number<Backend, et_off>::canonical_value(c));
+   return result;
+}
+
+template <class U, class Backend, class V>
+inline BOOST_MP_CXX14_CONSTEXPR typename std::enable_if<
+        (number_category<number<Backend, et_on> >::value == number_kind_floating_point) &&
+        boost::multiprecision::detail::is_arithmetic<U>::value &&
+        (is_number<V>::value || is_number_expression<V>::value || boost::multiprecision::detail::is_arithmetic<V>::value),
+    detail::expression<detail::function, default_ops::hypot3_func, U, number<Backend, et_on>, V> >::type
+hypot(const U& a, const number<Backend, et_on>& b, const V& c)
+{
+   return detail::expression<detail::function, default_ops::hypot3_func, U, number<Backend, et_on>, V>(
+       default_ops::hypot3_func(), a, b, c);
+}
+
+template <class U, class tag, class Arg1, class Arg2, class Arg3, class Arg4, class V>
+inline BOOST_MP_CXX14_CONSTEXPR typename std::enable_if<
+        (number_category<typename detail::expression<tag, Arg1, Arg2, Arg3, Arg4>::result_type>::value == number_kind_floating_point) &&
+        boost::multiprecision::detail::is_arithmetic<U>::value &&
+        (is_number<V>::value || is_number_expression<V>::value || boost::multiprecision::detail::is_arithmetic<V>::value),
+    detail::expression<detail::function, default_ops::hypot3_func, U, detail::expression<tag, Arg1, Arg2, Arg3, Arg4>, V> >::type
+hypot(const U& a, const detail::expression<tag, Arg1, Arg2, Arg3, Arg4>& b, const V& c)
+{
+   return detail::expression<detail::function, default_ops::hypot3_func, U, detail::expression<tag, Arg1, Arg2, Arg3, Arg4>, V>(
+       default_ops::hypot3_func(), a, b, c);
+}
+
+template <class U, class Backend, class V>
+inline BOOST_MP_CXX14_CONSTEXPR typename std::enable_if<
+        (number_category<number<Backend, et_off> >::value == number_kind_floating_point) &&
+        boost::multiprecision::detail::is_arithmetic<U>::value &&
+        (is_number<V>::value || is_number_expression<V>::value || boost::multiprecision::detail::is_arithmetic<V>::value),
+    number<Backend, et_off> >::type
+hypot(const U& a, const number<Backend, et_off>& b, const V& c)
+{
+   using default_ops::eval_hypot;
+   detail::scoped_default_precision<multiprecision::number<Backend, et_off> > precision_guard(a, b, c);
+   number<Backend, et_off>                                                    result;
+   eval_hypot(result.backend(), number<Backend, et_off>::canonical_value(a), number<Backend, et_off>::canonical_value(b), number<Backend, et_off>::canonical_value(c));
+   return result;
+}
+
+template <class U, class V, class Backend>
+inline BOOST_MP_CXX14_CONSTEXPR typename std::enable_if<
+        (number_category<number<Backend, et_on> >::value == number_kind_floating_point) &&
+        boost::multiprecision::detail::is_arithmetic<U>::value &&
+        boost::multiprecision::detail::is_arithmetic<V>::value,
+    detail::expression<detail::function, default_ops::hypot3_func, U, V, number<Backend, et_on> > >::type
+hypot(const U& a, const V& b, const number<Backend, et_on>& c)
+{
+   return detail::expression<detail::function, default_ops::hypot3_func, U, V, number<Backend, et_on> >(
+       default_ops::hypot3_func(), a, b, c);
+}
+
+template <class U, class V, class tag, class Arg1, class Arg2, class Arg3, class Arg4>
+inline BOOST_MP_CXX14_CONSTEXPR typename std::enable_if<
+        (number_category<typename detail::expression<tag, Arg1, Arg2, Arg3, Arg4>::result_type>::value == number_kind_floating_point) &&
+        boost::multiprecision::detail::is_arithmetic<U>::value &&
+        boost::multiprecision::detail::is_arithmetic<V>::value,
+    detail::expression<detail::function, default_ops::hypot3_func, U, V, detail::expression<tag, Arg1, Arg2, Arg3, Arg4> > >::type
+hypot(const U& a, const V& b, const detail::expression<tag, Arg1, Arg2, Arg3, Arg4>& c)
+{
+   return detail::expression<detail::function, default_ops::hypot3_func, U, V, detail::expression<tag, Arg1, Arg2, Arg3, Arg4> >(
+       default_ops::hypot3_func(), a, b, c);
+}
+
+template <class U, class V, class Backend>
+inline BOOST_MP_CXX14_CONSTEXPR typename std::enable_if<
+        (number_category<number<Backend, et_off> >::value == number_kind_floating_point) &&
+        boost::multiprecision::detail::is_arithmetic<U>::value &&
+        boost::multiprecision::detail::is_arithmetic<V>::value,
+        number<Backend, et_off> >::type
+hypot(const U& a, const V& b, const number<Backend, et_off>& c)
+{
+   using default_ops::eval_hypot;
+   detail::scoped_default_precision<multiprecision::number<Backend, et_off> > precision_guard(a, b, c);
+   number<Backend, et_off>                                                    result;
+   eval_hypot(result.backend(), number<Backend, et_off>::canonical_value(a), number<Backend, et_off>::canonical_value(b), number<Backend, et_off>::canonical_value(c));
    return result;
 }
 
