@@ -1022,12 +1022,91 @@ class cpp_double_fp_backend
       data = arithmetic::two_hilo_sum(data.first, data.second);
    }
 
+   // Operations with a single limb. Special values, results close to the
+   // limits of the exponent range and constant evaluation take the path
+   // with two limbs.
+
+   friend constexpr auto eval_add(cpp_double_fp_backend& result, const float_type& b) -> void { result.add_limb(b); }
+
+   friend constexpr auto eval_add(cpp_double_fp_backend& result, const cpp_double_fp_backend& a, const float_type& b) -> void
+   {
+      result = a;
+      result.add_limb(b);
+   }
+
+   friend constexpr auto eval_add(cpp_double_fp_backend& result, const float_type& a, const cpp_double_fp_backend& b) -> void { eval_add(result, b, a); }
+
+   friend constexpr auto eval_multiply(cpp_double_fp_backend& result, const float_type& b) -> void { result.multiply_limb(b); }
+
+   friend constexpr auto eval_multiply(cpp_double_fp_backend& result, const cpp_double_fp_backend& a, const float_type& b) -> void
+   {
+      result = a;
+      result.multiply_limb(b);
+   }
+
+   friend constexpr auto eval_multiply(cpp_double_fp_backend& result, const float_type& a, const cpp_double_fp_backend& b) -> void { eval_multiply(result, b, a); }
+
 private:
    rep_type data;
 
    using cpp_bin_float_read_write_backend_type = boost::multiprecision::backends::cpp_bin_float<static_cast<unsigned>(my_digits), digit_base_2, void, int, cpp_df_qf_detail::ccmath::numeric_limits<float_type>::min_exponent, cpp_df_qf_detail::ccmath::numeric_limits<float_type>::max_exponent>;
 
    constexpr auto rd_string(const char* p_str) -> bool;
+
+   static constexpr auto is_normal_limb(const float_type& a) -> bool
+   {
+      return (cpp_df_qf_detail::ccmath::fpclassify(a) == FP_NORMAL);
+   }
+
+   static constexpr auto is_in_safe_range(const float_type& a) -> bool
+   {
+      // The rounding error of a product of this size is a normal number,
+      // and adding the low part cannot overflow.
+
+      return    (cpp_df_qf_detail::ccmath::fabs(a) < float_type { (cpp_df_qf_detail::ccmath::numeric_limits<float_type>::max)() / 2 })
+             && (cpp_df_qf_detail::ccmath::fabs(a) > float_type { (cpp_df_qf_detail::ccmath::numeric_limits<float_type>::min)() / (cpp_df_qf_detail::ccmath::numeric_limits<float_type>::epsilon() * cpp_df_qf_detail::ccmath::numeric_limits<float_type>::epsilon()) });
+   }
+
+   constexpr auto add_limb(const float_type& b) -> void
+   {
+      if (is_normal_limb(data.first) && is_normal_limb(b))
+      {
+         const rep_type shi_slo { arithmetic::two_sum(data.first, b) };
+
+         if (is_in_safe_range(shi_slo.first))
+         {
+            data = arithmetic::two_hilo_sum(shi_slo.first, float_type { shi_slo.second + data.second });
+
+            return;
+         }
+      }
+
+      operator+=(cpp_double_fp_backend(b));
+   }
+
+   constexpr auto multiply_limb(const float_type& b) -> void
+   {
+      // Only for float and double: fma of long double is not exact in every C library.
+
+      BOOST_IF_CONSTEXPR (std::is_same<float_type, float>::value || std::is_same<float_type, double>::value)
+      {
+         if ((!BOOST_MP_IS_CONST_EVALUATED(b)) && is_normal_limb(data.first) && is_normal_limb(b))
+         {
+            const float_type c { data.first * b };
+
+            if (is_in_safe_range(c))
+            {
+               const float_type e { cpp_df_qf_detail::ccmath::unsafe::fma(data.first, b, float_type { -c }) };
+
+               data = arithmetic::two_hilo_sum(c, cpp_df_qf_detail::ccmath::unsafe::fma(data.second, b, e));
+
+               return;
+            }
+         }
+      }
+
+      operator*=(cpp_double_fp_backend(b));
+   }
 
    constexpr auto add_unchecked(const cpp_double_fp_backend& v) -> void
    {
