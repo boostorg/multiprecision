@@ -2551,8 +2551,6 @@ constexpr auto eval_convert_to(OtherFloatingPointType* result, const cpp_double_
 {
    const auto fpc = eval_fpclassify(backend);
 
-   // TBD: Implement min/max check for the destination floating-point type result.
-
    if (fpc != FP_NORMAL)
    {
       *result = static_cast<OtherFloatingPointType>(backend.my_first());
@@ -2566,6 +2564,46 @@ constexpr auto eval_convert_to(OtherFloatingPointType* result, const cpp_double_
       }
       else
       {
+         BOOST_IF_CONSTEXPR(cpp_df_qf_detail::ccmath::numeric_limits<OtherFloatingPointType>::max_exponent < cpp_df_qf_detail::ccmath::numeric_limits<FloatingPointType>::max_exponent)
+         {
+            // The high part rounds to infinity in the destination type from
+            // max() plus half an ulp on. Exactly there the sign of the low
+            // part decides between max() and infinity.
+
+            const FloatingPointType dest_max { static_cast<FloatingPointType>((cpp_df_qf_detail::ccmath::numeric_limits<OtherFloatingPointType>::max)()) };
+
+            const FloatingPointType half_ulp
+            {
+               cpp_df_qf_detail::ccmath::ldexp
+               (
+                  FloatingPointType { 1 },
+                    cpp_df_qf_detail::ccmath::numeric_limits<OtherFloatingPointType>::max_exponent
+                  - cpp_df_qf_detail::ccmath::numeric_limits<OtherFloatingPointType>::digits - 1
+               )
+            };
+
+            const bool is_neg { backend.my_first() < FloatingPointType { 0 } };
+
+            const FloatingPointType hi { is_neg ? -backend.my_first()  : backend.my_first() };
+            const FloatingPointType lo { is_neg ? -backend.my_second() : backend.my_second() };
+
+            const FloatingPointType excess { hi - dest_max };
+
+            if (excess >= half_ulp)
+            {
+               const OtherFloatingPointType limit
+               {
+                  ((excess == half_ulp) && (lo < FloatingPointType { 0 }))
+                     ? (cpp_df_qf_detail::ccmath::numeric_limits<OtherFloatingPointType>::max)()
+                     : cpp_df_qf_detail::ccmath::numeric_limits<OtherFloatingPointType>::infinity()
+               };
+
+               *result = is_neg ? -limit : limit;
+
+               return;
+            }
+         }
+
          cpp_double_fp_backend<FloatingPointType> source = backend;
 
          *result = 0;
