@@ -2584,6 +2584,78 @@ constexpr auto eval_convert_to(OtherFloatingPointType* result, const cpp_double_
    }
 }
 
+namespace cpp_df_qf_detail {
+
+// result = f.  The constructor of cpp_bin_float from a floating-point type is slow, so go through the significand as an integer.
+template <typename BinFloatType, typename FloatingPointType>
+auto limb_to_bin_float(BinFloatType& result, const FloatingPointType& f) -> void
+{
+   constexpr int limb_digits { ccmath::numeric_limits<FloatingPointType>::digits };
+
+   if (limb_digits <= std::numeric_limits<unsigned long long>::digits)
+   {
+      int expptr { };
+      const FloatingPointType significand { ccmath::frexp(ccmath::fabs(f), &expptr) };
+      result = static_cast<unsigned long long>(ccmath::ldexp(significand, limb_digits));
+      eval_ldexp(result, result, expptr - limb_digits);
+      if (f < 0)
+         result.negate();
+   }
+   else
+   {
+      result = f;
+   }
+}
+
+} // namespace cpp_df_qf_detail
+
+// Found by argument-dependent lookup from the generic eval_sin, eval_cos and eval_tan in place of the
+// default, which would subtract n * pi / 2 at working precision and lose about n epsilon.  Uses 3 times
+// the precision: see K. C. Ng, "Argument Reduction for Huge Arguments".
+template <typename FloatingPointType>
+auto reduce_n_half_pi(cpp_double_fp_backend<FloatingPointType>& arg, const cpp_double_fp_backend<FloatingPointType>& n, bool go_down) -> void
+{
+   using reduction_type = cpp_bin_float<static_cast<unsigned>(cpp_double_fp_backend<FloatingPointType>::my_digits * 3), digit_base_2>;
+
+   reduction_type reduction { };
+   reduction_type limb { };
+
+   if ((n.my_second() == 0) && (n.my_first() < static_cast<FloatingPointType>(1ULL << 62)))
+   {
+      // The usual case: n is a small integer, and its product is much cheaper.
+      eval_multiply(reduction, boost::multiprecision::default_ops::get_constant_pi<reduction_type>(), static_cast<unsigned long long>(n.my_first()));
+   }
+   else
+   {
+      cpp_df_qf_detail::limb_to_bin_float(reduction, n.my_first());
+      cpp_df_qf_detail::limb_to_bin_float(limb, n.my_second());
+      eval_add(reduction, limb);
+      eval_multiply(reduction, boost::multiprecision::default_ops::get_constant_pi<reduction_type>());
+   }
+
+   eval_ldexp(reduction, reduction, -1);
+
+   reduction_type big_arg { };
+   cpp_df_qf_detail::limb_to_bin_float(big_arg, arg.my_first());
+   cpp_df_qf_detail::limb_to_bin_float(limb, arg.my_second());
+   eval_add(big_arg, limb);
+
+   if (go_down)
+      eval_subtract(big_arg, reduction, big_arg);
+   else
+      eval_subtract(big_arg, reduction);
+
+   FloatingPointType hi { };
+   FloatingPointType lo { };
+   eval_convert_to(&hi, big_arg);
+   cpp_df_qf_detail::limb_to_bin_float(limb, hi);
+   eval_subtract(big_arg, limb);
+   eval_convert_to(&lo, big_arg);
+
+   arg = cpp_double_fp_backend<FloatingPointType>(hi);
+   eval_add(arg, lo);
+}
+
 template <typename FloatingPointType>
 constexpr auto hash_value(const cpp_double_fp_backend<FloatingPointType>& a) -> ::std::size_t
 {
