@@ -338,6 +338,26 @@ void test()
    std::cout << "Max error was: " << max_err << std::endl;
    BOOST_TEST(max_err < 20);
 
+#ifdef TEST_CPP_DOUBLE_FLOAT
+   //
+   // Large arguments, where the multiple of pi/2 has to be subtracted at more than the working precision:
+   //
+   using reference_type = boost::multiprecision::number<boost::multiprecision::cpp_bin_float<200> >;
+   max_err = 0;
+   for (T x = 3; x < 1 / (100 * std::numeric_limits<T>::epsilon()); x *= 7.25)
+   {
+      const reference_type big_x(x);
+      unsigned err = relative_error(T(sin(x)), T(sin(big_x))).template convert_to<unsigned>();
+      if (err > max_err)
+         max_err = err;
+      err = relative_error(T(cos(x)), T(cos(big_x))).template convert_to<unsigned>();
+      if (err > max_err)
+         max_err = err;
+   }
+   std::cout << "Max error was: " << max_err << std::endl;
+   BOOST_TEST(max_err < 20);
+#endif
+
    if (has_poor_large_value_support<T>::value)
    {
       T bug_value = 12 / std::numeric_limits<T>::epsilon();
