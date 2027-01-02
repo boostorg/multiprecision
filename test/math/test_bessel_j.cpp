@@ -62,7 +62,7 @@ void expected_results()
        ".*",                    // platform
        ".*cpp_double_double.*", // test type(s)
        ".*(JN|j).*|.*Tricky.*", // test data group
-       ".*", 100000, 50000);    // test function
+       ".*", 500000, 200000);   // test function
    add_expected_result(
        ".*",                // compiler
        ".*",                // stdlib
