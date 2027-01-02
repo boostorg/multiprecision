@@ -45,7 +45,7 @@ inline auto fabs_run_time(Real x) noexcept -> typename std::enable_if<!(std::is_
 template <typename Real>
 constexpr auto fabs(Real x) noexcept -> Real
 {
-   #if defined(__GNUC__) && !defined(__clang__) && !defined(__INTEL_COMPILER) && !defined(BOOST_MP_NO_CONSTEXPR_DETECTION) && !defined(BOOST_NO_CXX14_CONSTEXPR)
+   #if defined(__GNUC__) && (__GNUC__ >= 9) && !defined(__clang__) && !defined(__INTEL_COMPILER) && !defined(BOOST_MP_NO_CONSTEXPR_DETECTION) && !defined(BOOST_NO_CXX14_CONSTEXPR)
    if (!BOOST_MP_IS_CONST_EVALUATED(x))
    {
       return detail::fabs_run_time(x);

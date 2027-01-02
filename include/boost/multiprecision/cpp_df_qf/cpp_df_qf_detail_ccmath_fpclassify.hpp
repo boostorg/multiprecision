@@ -69,7 +69,7 @@ inline auto fpclassify_run_time(Real x) noexcept -> typename std::enable_if<!(st
 template <typename Real>
 constexpr auto fpclassify(Real x) noexcept -> int
 {
-   #if defined(__GNUC__) && !defined(__clang__) && !defined(__INTEL_COMPILER) && !defined(BOOST_MP_NO_CONSTEXPR_DETECTION) && !defined(BOOST_NO_CXX14_CONSTEXPR)
+   #if defined(__GNUC__) && (__GNUC__ >= 9) && !defined(__clang__) && !defined(__INTEL_COMPILER) && !defined(BOOST_MP_NO_CONSTEXPR_DETECTION) && !defined(BOOST_NO_CXX14_CONSTEXPR)
    if (!BOOST_MP_IS_CONST_EVALUATED(x))
    {
       return detail::fpclassify_run_time(x);
