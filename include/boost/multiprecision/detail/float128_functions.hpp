@@ -29,6 +29,9 @@ namespace float128_procs
 extern "C" __float128 ldexpq(__float128, int) throw();
 extern "C" __float128 frexpq(__float128, int*) throw();
 extern "C" __float128 floorq(__float128) throw();
+extern "C" __float128 fmaq(__float128, __float128, __float128) throw();
+extern "C" __float128 sqrtq(__float128) throw();
+extern "C" __float128 logq(__float128) throw();
 extern "C" __float128 nextafterq(__float128, __float128) throw();
 extern "C" int        isinfq(__float128) throw();
 extern "C" int        isnanq(__float128) throw();
@@ -38,11 +41,17 @@ extern "C" __float128 strtoflt128(const char*, char**) throw();
 using std::ldexp;
 using std::frexp;
 using std::floor;
+using std::fma;
+using std::sqrt;
+using std::log;
 using std::nextafter;
 #else
 inline __float128 ldexp(__float128 f, int i) throw() { return ldexpq(f, i); }
 inline __float128 frexp(__float128 f, int* p) throw() { return frexpq(f, p); }
 inline __float128 floor(__float128 f) throw() { return floorq(f); }
+inline __float128 fma(__float128 a, __float128 b, __float128 c) throw() { return fmaq(a, b, c); }
+inline __float128 sqrt(__float128 f) throw() { return sqrtq(f); }
+inline __float128 log(__float128 f) throw() { return logq(f); }
 inline __float128 nextafter(__float128 a, __float128 b) throw() { return nextafterq(a, b); }
 #endif
 }

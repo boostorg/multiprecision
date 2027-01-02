@@ -8,6 +8,7 @@
 #ifndef BOOST_MP_CPP_DF_QF_DETAIL_CCMATH_FMA_2024_12_17_HPP
 #define BOOST_MP_CPP_DF_QF_DETAIL_CCMATH_FMA_2024_12_17_HPP
 
+#include <boost/multiprecision/detail/float128_functions.hpp>
 #include <cmath>
 #include <type_traits>
 
@@ -53,6 +54,9 @@ constexpr auto fma(Real x, Real y, Real z) noexcept -> Real
    else
    {
       using std::fma;
+      #if defined(BOOST_HAS_FLOAT128)
+      using ::boost::multiprecision::float128_procs::fma;
+      #endif
 
       return fma(x, y, z);
    }

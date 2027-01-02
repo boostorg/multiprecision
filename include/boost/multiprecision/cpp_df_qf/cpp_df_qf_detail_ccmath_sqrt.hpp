@@ -8,6 +8,7 @@
 #ifndef BOOST_MP_CPP_DF_QF_DETAIL_CCMATH_SQRT_2023_01_07_HPP
 #define BOOST_MP_CPP_DF_QF_DETAIL_CCMATH_SQRT_2023_01_07_HPP
 
+#include <boost/multiprecision/detail/float128_functions.hpp>
 #include <cmath>
 #include <type_traits>
 
@@ -47,6 +48,9 @@ constexpr auto sqrt(Real x) noexcept -> Real
    else
    {
       using std::sqrt;
+      #if defined(BOOST_HAS_FLOAT128)
+      using ::boost::multiprecision::float128_procs::sqrt;
+      #endif
 
       return sqrt(x);
    }

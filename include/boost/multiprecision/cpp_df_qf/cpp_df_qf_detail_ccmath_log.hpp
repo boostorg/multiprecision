@@ -8,6 +8,7 @@
 #ifndef BOOST_MP_CPP_DF_QF_DETAIL_CCMATH_LOG_2024_12_30_HPP
 #define BOOST_MP_CPP_DF_QF_DETAIL_CCMATH_LOG_2024_12_30_HPP
 
+#include <boost/multiprecision/detail/float128_functions.hpp>
 #include <boost/multiprecision/cpp_df_qf/cpp_df_qf_detail_ccmath_frexp.hpp>
 #include <boost/multiprecision/cpp_df_qf/cpp_df_qf_detail_ccmath_limits.hpp>
 
@@ -162,6 +163,9 @@ constexpr auto log(Real x) -> Real
    else
    {
       using std::log;
+      #if defined(BOOST_HAS_FLOAT128)
+      using ::boost::multiprecision::float128_procs::log;
+      #endif
 
       return log(x);
    }

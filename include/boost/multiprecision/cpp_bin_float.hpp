@@ -1835,7 +1835,7 @@ inline typename std::enable_if<std::is_floating_point<Float>::value>::type eval_
    // allowing for a possibly denormalized result:
    //
    common_exp_type digits_to_round_to = float_digits;
-   if (original_arg.exponent() < std::numeric_limits<Float>::min_exponent - 1)
+   if (original_arg.exponent() < (boost::multiprecision::detail::is_float128<Float>::value ? -16381 : std::numeric_limits<Float>::min_exponent) - 1)
    {
       common_exp_type diff = original_arg.exponent();
       diff -= boost::multiprecision::detail::is_float128<Float>::value ? -16382 : std::numeric_limits<Float>::min_exponent - 1;
